@@ -55,12 +55,13 @@ struct ModuleRenderingTests {
         """#
         _ = try await controller.webView.evaluateJavaScript(script)
         try await wait("document.getElementById('archiveStatus').textContent.includes('2 retained records')", in: controller.webView)
+        // Projects archive opens Graph-first; verify graph renders, then switch to Timeline and Evidence tabs.
+        try await wait("document.getElementById('archiveGraphFrame')?.dataset.ready === 'true'", in: controller.webView)
+        try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveGraphFrame').dataset.nodeCount === '2'")) as? Bool == true)
+        _ = try await controller.webView.evaluateJavaScript("document.querySelector('[data-archive-tab=timeline]').click();true")
         try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveBody').textContent.includes('Native archive project')")) as? Bool == true)
         _ = try await controller.webView.evaluateJavaScript("document.querySelector('[data-archive-tab=evidence]').click();true")
         try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveBody').textContent.includes('Native evidence') && !document.querySelector('#archiveBody script')")) as? Bool == true)
-        _ = try await controller.webView.evaluateJavaScript("document.querySelector('[data-archive-tab=graph]').click();true")
-        try await wait("document.getElementById('archiveGraphFrame')?.dataset.ready === 'true'", in: controller.webView)
-        try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveGraphFrame').dataset.nodeCount === '2'")) as? Bool == true)
         try expect(!(try await controller.projectSnapshot()).connected)
     }
 

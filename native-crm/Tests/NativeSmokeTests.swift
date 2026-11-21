@@ -92,6 +92,7 @@ struct NativeSmokeTests {
         let csvPassed = CSVImportTests.run()
         guard LeadGenFileTests.run() else { throw SmokeTestFailure.failed("LeadGen file import tests failed") }
         guard await ReminderTests.run() else { throw SmokeTestFailure.failed("Reminder tests failed") }
+        guard LocalAssistantTests.run() else { throw SmokeTestFailure.failed("LocalAssistant tests failed") }
         let crmWorkflowPassed = await CRMWorkflowTests.run()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("followupos-tests-\(UUID().uuidString)", isDirectory: true)
