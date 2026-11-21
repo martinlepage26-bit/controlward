@@ -2,7 +2,7 @@
 
 Consolidated inside `/Users/pharos_ai/Developer/controlward/mcp/`.
 
-Runs **100% natively on-device** using **Ollama** (`gpt-oss:20b` + `gemma4:e2b`) as ControlWard's own MCP Host — **no Claude, Antigravity, or Codex required** — wired directly into ControlWard's native SwiftUI **Local AI** tab.
+Runs **100% natively on-device** using **Ollama** (**Qwen**, default `qwen3.8:27b`) as ControlWard's own MCP Host — **no Claude, Antigravity, or Codex required** — wired directly into ControlWard's native SwiftUI **Local AI** tab.
 
 ## Quick Start (100% Native Local)
 
@@ -12,13 +12,13 @@ Runs **100% natively on-device** using **Ollama** (`gpt-oss:20b` + `gemma4:e2b`)
 
 # 2. Or ask directly from Terminal (no external AI runtime needed)
 cd /Users/pharos_ai/Developer/controlward/mcp
-npm run chat -- --model gpt-oss:20b "Summarize my open ControlWard tasks and Project Control health"
-npm run chat -- --model gemma4:e2b "Call cw_workspace_summary and report lead and task counts"
+npm run chat -- --model qwen3.8:27b "Summarize my open ControlWard tasks and Project Control health"
+npm run chat -- --model auto "Call cw_workspace_summary and report lead and task counts"
 ```
 
 Inside **ControlWard.app**, open **Local AI** in the sidebar:
 - Speaks exclusively to loopback (`127.0.0.1:41920` for full MCP tool orchestration, or direct `127.0.0.1:11434` Ollama fallback).
-- Switch between **Auto**, **`gpt-oss:20b`** (tool calling & deep reasoning), and **`gemma4:e2b`** (fast local triage).
+- Auto-selects your installed **Qwen** model (`qwen3.8:27b` or any pulled Qwen variant) with bounded `num_ctx: 8192` for 24 GB Apple Silicon unified memory.
 - Displays verifiable **Tool trace receipts** for every MCP tool executed.
 
 ## Phase 1 MCP Servers (35 Live Tools)

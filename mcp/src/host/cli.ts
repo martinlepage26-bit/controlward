@@ -25,7 +25,7 @@ function parseArgs(argv: string[]) {
 async function main() {
   const { model, think, prompt } = parseArgs(process.argv.slice(2));
   if (!prompt) {
-    console.error('Usage: npm run chat -- [--model gpt-oss:20b|gemma4:e2b|qwen3.8:27b|auto] [--no-think] "Your question"');
+    console.error('Usage: npm run chat -- [--model qwen3.8:27b|auto] [--think|--no-think] "Your question"');
     process.exit(1);
   }
 

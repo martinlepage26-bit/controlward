@@ -20,29 +20,31 @@ enum LocalAssistantEndpointPolicy {
 
 enum LocalModelSelection {
     static let auto = "auto"
+    static let defaultPrimaryModel = "qwen3.8:27b"
 
-    /// Filters out embedding-only models and prioritizes known tool-capable local models first.
+    /// Filters out embedding-only models and prioritizes Qwen local models first.
     static func chatModels(from installed: [String]) -> [String] {
         let filtered = installed.filter { !$0.lowercased().contains("embed") }
-        let preferredOrder = ["gpt-oss:20b", "qwen3.8:27b", "gemma4:e2b"]
         return filtered.sorted { a, b in
-            let ia = preferredOrder.firstIndex(of: a) ?? Int.max
-            let ib = preferredOrder.firstIndex(of: b) ?? Int.max
-            if ia != ib { return ia < ib }
+            let aPrimary = a == defaultPrimaryModel
+            let bPrimary = b == defaultPrimaryModel
+            if aPrimary != bPrimary { return aPrimary }
+            let aQwen = a.lowercased().contains("qwen")
+            let bQwen = b.lowercased().contains("qwen")
+            if aQwen != bQwen { return aQwen }
             return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
         }
     }
 
     static func resolveDirectModel(selected: String, installed: [String]) -> String {
         if selected != auto { return selected }
-        return chatModels(from: installed).first ?? "gpt-oss:20b"
+        return chatModels(from: installed).first ?? defaultPrimaryModel
     }
 
     static func displayLabel(for modelID: String) -> String {
         switch modelID {
-        case auto: "Auto (Best local model)"
-        case "gpt-oss:20b": "gpt-oss:20b (Tools & Reasoning)"
-        case "gemma4:e2b": "gemma4:e2b (Fast Local)"
+        case auto: "Auto (Qwen local)"
+        case "qwen3.8:27b": "qwen3.8:27b (Local Qwen)"
         default: modelID
         }
     }
@@ -113,9 +115,15 @@ struct DirectOllamaChatRequest: Codable, Equatable, Sendable {
         let role: String
         let content: String
     }
+    struct Options: Codable, Equatable, Sendable {
+        let num_ctx: Int
+        let temperature: Double
+    }
     let model: String
     let messages: [Message]
     let stream: Bool
+    let think: Bool
+    let options: Options
 }
 
 struct DirectOllamaChatResponse: Codable, Equatable, Sendable {
@@ -258,7 +266,13 @@ struct LocalMCPHostClient: Sendable {
         messages.append(.init(role: "user", content: prompt))
 
         let resolvedModel = LocalModelSelection.resolveDirectModel(selected: model, installed: installedModels)
-        let payload = DirectOllamaChatRequest(model: resolvedModel, messages: messages, stream: false)
+        let payload = DirectOllamaChatRequest(
+            model: resolvedModel,
+            messages: messages,
+            stream: false,
+            think: false,
+            options: .init(num_ctx: 8192, temperature: 0.2)
+        )
         req.httpBody = try JSONEncoder().encode(payload)
 
         let (data, resp) = try await URLSession.shared.data(for: req)

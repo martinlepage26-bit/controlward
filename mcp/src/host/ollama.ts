@@ -1,12 +1,13 @@
 /**
  * Native local Ollama client for ControlWard.
  * Talks exclusively to loopback Ollama (default http://127.0.0.1:11434) using
- * native tool-calling with gpt-oss:20b and gemma4:e2b.
+ * native tool-calling with Qwen (default qwen3.8:27b) and bounded context for
+ * 24 GB Apple Silicon unified memory.
  */
 
 export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
-export const PRIMARY_TOOL_MODEL = "gpt-oss:20b";
-export const FAST_LOCAL_MODEL = "gemma4:e2b";
+export const PRIMARY_TOOL_MODEL = process.env.CONTROLWARD_OLLAMA_MODEL?.trim() || "qwen3.8:27b";
+export const DEFAULT_NUM_CTX = Number(process.env.OLLAMA_NUM_CTX || 8192);
 
 export interface OllamaModelInfo {
   name: string;
@@ -87,16 +88,18 @@ export class OllamaClient {
 
   /**
    * Resolves a requested model or 'auto' against installed local Ollama models.
+   * Prefers PRIMARY_TOOL_MODEL (qwen3.8:27b), then any other installed Qwen chat model,
+   * then any non-embedding chat model.
    */
-  resolveModel(requested: string | undefined, installed: OllamaModelInfo[], hasTools: boolean): string {
+  resolveModel(requested: string | undefined, installed: OllamaModelInfo[], _hasTools: boolean): string {
     const names = new Set(installed.map((m) => m.name));
     if (requested && requested !== "auto") {
       return requested;
     }
-    if (hasTools && names.has(PRIMARY_TOOL_MODEL)) return PRIMARY_TOOL_MODEL;
-    if (names.has(FAST_LOCAL_MODEL)) return FAST_LOCAL_MODEL;
     if (names.has(PRIMARY_TOOL_MODEL)) return PRIMARY_TOOL_MODEL;
-    const firstChat = installed.find((m) => !m.name.includes("embed"));
+    const anyQwen = installed.find((m) => m.name.toLowerCase().includes("qwen") && !m.name.toLowerCase().includes("embed"));
+    if (anyQwen) return anyQwen.name;
+    const firstChat = installed.find((m) => !m.name.toLowerCase().includes("embed"));
     return firstChat?.name || PRIMARY_TOOL_MODEL;
   }
 
@@ -106,19 +109,20 @@ export class OllamaClient {
     tools?: OllamaToolDefinition[];
     temperature?: number;
     think?: boolean;
+    numCtx?: number;
     timeoutMs?: number;
   }): Promise<OllamaChatResponse> {
+    const defaultThink = process.env.OLLAMA_THINK === "true";
     const body: Record<string, unknown> = {
       model: params.model,
       messages: params.messages,
       stream: false,
+      think: params.think ?? defaultThink,
       options: {
         temperature: params.temperature ?? 0.2,
+        num_ctx: params.numCtx ?? DEFAULT_NUM_CTX,
       },
     };
-    if (params.think !== undefined) {
-      body.think = params.think;
-    }
     if (params.tools && params.tools.length > 0) {
       body.tools = params.tools;
     }

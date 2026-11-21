@@ -334,7 +334,7 @@ The changelog lives at `EMERAULD/_AUDIT/mcp-writes.jsonl` — append-only JSONL.
 
 All ControlWard source, git branches, local snapshots (`.local-archive/`), and the MCP suite + native local Ollama host now live consolidated in **one folder**: `/Users/pharos_ai/Developer/controlward/`.
 
-**No Claude, Antigravity, or Codex is required.** ControlWard itself acts as the native MCP Host via its loopback-only local orchestrator (`mcp/src/host/` on `127.0.0.1:41920`) talking directly to **Ollama** (`gpt-oss:20b` + `gemma4:e2b` on `127.0.0.1:11434`) and wired straight into ControlWard's native SwiftUI **Local AI** sidebar tab (`LocalAssistant.swift` + `LocalAssistantView.swift`).
+**No Claude, Antigravity, or Codex is required.** ControlWard itself acts as the native MCP Host via its loopback-only local orchestrator (`mcp/src/host/` on `127.0.0.1:41920`) talking directly to **Ollama** (**Qwen**, default `qwen3.8:27b` on `127.0.0.1:11434`, `num_ctx: 8192`) and wired straight into ControlWard's native SwiftUI **Local AI** sidebar tab (`LocalAssistant.swift` + `LocalAssistantView.swift`).
 
 ```
 /Users/pharos_ai/Developer/controlward/
@@ -343,7 +343,7 @@ All ControlWard source, git branches, local snapshots (`.local-archive/`), and t
 ├── native-crm/
 │   ├── Sources/FollowUpOSNative/
 │   │   ├── LocalAssistant.swift    # Loopback-only Swift 6 client + store
-│   │   └── LocalAssistantView.swift # Native Local AI tab (gpt-oss:20b & gemma4:e2b)
+│   │   └── LocalAssistantView.swift # Native Local AI tab (Qwen local via Ollama)
 │   └── Tests/LocalAssistantTests.swift
 ├── mcp/
 │   ├── README.md
@@ -370,6 +370,6 @@ Credentials stay in macOS Keychain or environment variables — never in source 
 
 1. **[Done]** Consolidated all 15 sibling CW folders & worktrees into `/Users/pharos_ai/Developer/controlward/` with zero data loss and all existing tests green
 2. **[Done]** Phase 1 MCP servers built (`controlward`, `project-control`, `emerauld` — 35 tools) + shared Stage-Then-Commit engine (`mcp/src/shared/staging.ts`)
-3. **[Done]** Native local Ollama (`gpt-oss:20b` + `gemma4:e2b`) MCP Host built (`mcp/src/host/` + `bin/controlward-mcp-host`) and verified live calling real MCP tools
+3. **[Done]** Native local Ollama (**Qwen**, default `qwen3.8:27b`) MCP Host built (`mcp/src/host/` + `bin/controlward-mcp-host`) with bounded `num_ctx` and compact tool schemas
 4. **[Done]** Native SwiftUI **Local AI** section wired into `ControlWard.app` (`LocalAssistant.swift`, `LocalAssistantView.swift`, `LocalAssistantTests.swift`)
 5. **[Phase 2]** Build `mail-aggregator` (on `StageThenCommitStore`), `gap-analysis`, and `kairos` MCP servers inside `/Users/pharos_ai/Developer/controlward/mcp/`

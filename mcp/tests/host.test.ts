@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { assertLoopbackUrl, FAST_LOCAL_MODEL, OllamaClient, PRIMARY_TOOL_MODEL } from "../src/host/ollama.js";
+import { assertLoopbackUrl, DEFAULT_NUM_CTX, OllamaClient, PRIMARY_TOOL_MODEL } from "../src/host/ollama.js";
 import { startLocalMcpHost } from "../src/host/server.js";
 
 test("assertLoopbackUrl rejects external hosts so local CRM data never leaves the Mac", () => {
@@ -14,16 +14,18 @@ test("assertLoopbackUrl rejects external hosts so local CRM data never leaves th
   assert.throws(() => assertLoopbackUrl("http://192.168.1.20:11434"), /Refused non-loopback/);
 });
 
-test("OllamaClient.resolveModel chooses gpt-oss:20b for tool orchestration and gemma4:e2b for fast mode", () => {
+test("OllamaClient.resolveModel selects qwen3.8:27b (or installed Qwen chat model) and ignores embed models", () => {
   const client = new OllamaClient("http://127.0.0.1:11434");
   const installed = [
-    { name: FAST_LOCAL_MODEL, size: 7_500_000_000 },
-    { name: PRIMARY_TOOL_MODEL, size: 13_000_000_000 },
     { name: "nomic-embed-text:latest", size: 274_000_000 },
+    { name: PRIMARY_TOOL_MODEL, size: 18_000_000_000 },
   ];
   assert.equal(client.resolveModel("auto", installed, true), PRIMARY_TOOL_MODEL);
-  assert.equal(client.resolveModel("auto", installed, false), FAST_LOCAL_MODEL);
-  assert.equal(client.resolveModel(FAST_LOCAL_MODEL, installed, true), FAST_LOCAL_MODEL);
+  assert.equal(
+    client.resolveModel("auto", [{ name: "nomic-embed-text:latest", size: 1 }, { name: "qwen2.5:14b", size: 1 }], true),
+    "qwen2.5:14b"
+  );
+  assert.equal(client.resolveModel("qwen3:8b", installed, true), "qwen3:8b");
 });
 
 test("Local MCP Host executes multi-turn Ollama tool calling against live MCP servers on 127.0.0.1", async () => {
@@ -49,8 +51,8 @@ test("Local MCP Host executes multi-turn Ollama tool calling against live MCP se
       res.end(
         JSON.stringify({
           models: [
-            { name: PRIMARY_TOOL_MODEL, size: 13_000_000_000 },
-            { name: FAST_LOCAL_MODEL, size: 7_500_000_000 },
+            { name: PRIMARY_TOOL_MODEL, size: 18_000_000_000 },
+            { name: "nomic-embed-text:latest", size: 274_000_000 },
           ],
         })
       );
@@ -61,6 +63,7 @@ test("Local MCP Host executes multi-turn Ollama tool calling against live MCP se
       for await (const c of req) chunks.push(c as Buffer);
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
         model: string;
+        options?: { num_ctx?: number };
         messages: Array<{ role: string; content: string; tool_name?: string }>;
         tools?: Array<{ function: { name: string } }>;
       };
@@ -68,6 +71,7 @@ test("Local MCP Host executes multi-turn Ollama tool calling against live MCP se
 
       if (chatCalls === 1) {
         assert.equal(body.model, PRIMARY_TOOL_MODEL);
+        assert.equal(body.options?.num_ctx, DEFAULT_NUM_CTX);
         assert.ok((body.tools?.length ?? 0) >= 30, "expected aggregated MCP tools");
         res.end(
           JSON.stringify({

@@ -35,7 +35,7 @@ struct LocalAssistantView: View {
                 Text("Local AI")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(CRMTheme.ink)
-                Text("On-device Ollama models with ControlWard, Project Control, and EMERAULD MCP tools.")
+                Text("On-device Ollama (Qwen) with ControlWard, Project Control, and EMERAULD MCP tools.")
                     .font(.callout)
                     .foregroundStyle(CRMTheme.slate)
             }
@@ -252,7 +252,7 @@ struct LocalAssistantView: View {
 
     private var composerBar: some View {
         HStack(spacing: 10) {
-            TextField("Ask your local Ollama model across ControlWard, Project Control, and EMERAULD…", text: $draft)
+            TextField("Ask Qwen across ControlWard, Project Control, and EMERAULD…", text: $draft)
                 .textFieldStyle(.roundedBorder)
                 .disabled(assistant.isBusy)
                 .onSubmit { submitDraft() }

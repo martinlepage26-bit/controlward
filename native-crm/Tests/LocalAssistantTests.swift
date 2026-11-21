@@ -47,7 +47,7 @@ enum LocalAssistantTests {
             "url": "http://127.0.0.1:11434",
             "reachable": true,
             "error": null,
-            "models": ["gpt-oss:20b", "gemma4:e2b", "nomic-embed-text:latest"]
+            "models": ["qwen3.8:27b", "nomic-embed-text:latest"]
           },
           "mcpServers": [
             {"name": "controlward", "connected": true, "toolCount": 12, "error": null},
@@ -61,14 +61,13 @@ enum LocalAssistantTests {
         ok = check(
             decodedHealth?.ok == true &&
             decodedHealth?.totalTools == 35 &&
-            decodedHealth?.ollama.models.contains("gpt-oss:20b") == true &&
-            decodedHealth?.ollama.models.contains("gemma4:e2b") == true,
-            "host health payload decodes Ollama models and MCP server counts"
+            decodedHealth?.ollama.models.contains("qwen3.8:27b") == true,
+            "host health payload decodes Qwen Ollama models and MCP server counts"
         ) && ok
 
         let chatJSON = """
         {
-          "model": "gpt-oss:20b",
+          "model": "qwen3.8:27b",
           "reply": "153 leads and 339 open tasks.",
           "thinking": null,
           "toolTrace": [
@@ -79,18 +78,18 @@ enum LocalAssistantTests {
         """
         let decodedChat = try? JSONDecoder().decode(LocalHostChatResponse.self, from: Data(chatJSON.utf8))
         ok = check(
-            decodedChat?.model == "gpt-oss:20b" &&
+            decodedChat?.model == "qwen3.8:27b" &&
             decodedChat?.toolTrace.count == 1 &&
             decodedChat?.toolTrace.first?.tool == "cw_workspace_summary",
             "host chat response decodes reply and tool trace receipts"
         ) && ok
 
-        let filtered = LocalModelSelection.chatModels(from: ["nomic-embed-text:latest", "gemma4:e2b", "qwen3.8:27b", "gpt-oss:20b"])
+        let filtered = LocalModelSelection.chatModels(from: ["nomic-embed-text:latest", "qwen3:8b", "qwen3.8:27b", "llama3.2:latest"])
         ok = check(
-            filtered == ["gpt-oss:20b", "qwen3.8:27b", "gemma4:e2b"] &&
+            filtered == ["qwen3.8:27b", "qwen3:8b", "llama3.2:latest"] &&
             LocalModelSelection.resolveDirectModel(selected: "auto", installed: ["qwen3.8:27b", "nomic-embed-text:latest"]) == "qwen3.8:27b" &&
-            LocalModelSelection.resolveDirectModel(selected: "gemma4:e2b", installed: ["qwen3.8:27b"]) == "gemma4:e2b",
-            "dynamic local model resolution filters embedding models and adapts to installed Ollama models"
+            LocalModelSelection.resolveDirectModel(selected: "qwen3:8b", installed: ["qwen3.8:27b"]) == "qwen3:8b",
+            "dynamic local model resolution prioritizes Qwen and filters embedding models"
         ) && ok
 
         print("LocalAssistant tests: \(passed)/6 passed")

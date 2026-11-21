@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import http from "node:http";
 import { LocalMcpPool, type McpServerSpec } from "./mcpPool.js";
-import { FAST_LOCAL_MODEL, OllamaClient, PRIMARY_TOOL_MODEL } from "./ollama.js";
+import { OllamaClient, PRIMARY_TOOL_MODEL } from "./ollama.js";
 import { runLocalOrchestration, type ChatTurnInput } from "./orchestrator.js";
 
 export const DEFAULT_HOST_PORT = 41920;
@@ -62,8 +62,7 @@ export async function startLocalMcpHost(options: {
             error: tags.error ?? null,
             models: tags.models.map((m) => m.name),
             recommended: {
-              reasoning: PRIMARY_TOOL_MODEL,
-              fast: FAST_LOCAL_MODEL,
+              primary: PRIMARY_TOOL_MODEL,
             },
           },
           mcpServers: servers,
@@ -77,7 +76,7 @@ export async function startLocalMcpHost(options: {
         writeJson(res, tags.reachable ? 200 : 503, {
           reachable: tags.reachable,
           error: tags.error ?? null,
-          recommended: { reasoning: PRIMARY_TOOL_MODEL, fast: FAST_LOCAL_MODEL },
+          recommended: { primary: PRIMARY_TOOL_MODEL },
           models: tags.models,
         });
         return;

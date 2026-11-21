@@ -109,14 +109,18 @@ export class LocalMcpPool {
   toOllamaTools(enabledServers?: string[]): OllamaToolDefinition[] {
     return this.listTools(enabledServers)
       .filter((t) => !t.name.endsWith("_commit"))
-      .map((t) => ({
-        type: "function",
-        function: {
-          name: t.name,
-          description: `[${t.server}] ${t.description}`,
-          parameters: t.inputSchema,
-        },
-      }));
+      .map((t) => {
+        // Strip JSON-schema boilerplate so tool definitions stay compact inside local num_ctx budgets.
+        const { $schema: _s, additionalProperties: _a, ...compactSchema } = t.inputSchema;
+        return {
+          type: "function",
+          function: {
+            name: t.name,
+            description: `[${t.server}] ${t.description.slice(0, 140)}`,
+            parameters: compactSchema,
+          },
+        };
+      });
   }
 
   async callTool(
@@ -139,7 +143,7 @@ export class LocalMcpPool {
       throw new Error(`MCP server '${meta.server}' is not connected.`);
     }
 
-    // Local open-weights models (gpt-oss / Gemma) frequently emit explicit `null` for optional fields.
+    // Local open-weights models (Qwen, etc.) frequently emit explicit `null` for optional fields.
     const sanitizedArgs: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(args)) {
       if (v !== null && v !== undefined) sanitizedArgs[k] = v;
