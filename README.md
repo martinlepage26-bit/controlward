@@ -1,12 +1,13 @@
 # ControlWard
 
-A native macOS CRM and operations workspace that connects contact management, project intake, and selected external services. ControlWard emphasizes local persistence, explicit review before outbound updates, and documented connector boundaries.
+A native macOS CRM and lead-generation workspace for PHAROS. It finds and qualifies prospects for AI governance work, moves reviewed leads into a pipeline for follow-up, and connects contact management, project intake, and selected external services. ControlWard emphasizes local persistence, explicit review before outbound updates, and documented connector boundaries.
 
 ## Technical review
 
 | Focus | Evidence |
 | --- | --- |
 | Native application and data boundaries | [Native CRM guide](native-crm/README.md) |
+| Lead generation and follow-up | [Lead to follow-up](docs/controlward.md#lead-to-follow-up), [lead intake API](pharos-api/README.md), [current status](docs/promise-status-20261105.md) |
 | Edge API and retention | [Worker API guide](pharos-api/README.md) |
 | Product scope and interface | [Product](PRODUCT.md), [design](DESIGN.md) |
 | Automated checks | [CI workflow](.github/workflows/ci.yml) |
