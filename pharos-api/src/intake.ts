@@ -27,7 +27,9 @@ export const INTAKE_ROUTES: Record<string, { project: string; label: string }> =
 };
 const DEFAULT_ROUTE = "contextward";
 
-const ORIGIN = /^https:\/\/([a-z0-9-]+\.)*(pharos-ai\.ca|govern-ai\.ca)$|^https:\/\/([a-z0-9-]+\.)?kairos-dashboard-dy4\.pages\.dev$|^https:\/\/[a-z0-9-]+\.ml-c38\.workers\.dev$/;
+// pharos-suite.pages.dev covers the Cloudflare Pages previews of pharos-ai.ca, so a
+// preview build exercises the real intake path instead of its email fallback.
+const ORIGIN = /^https:\/\/([a-z0-9-]+\.)*(pharos-ai\.ca|govern-ai\.ca)$|^https:\/\/([a-z0-9-]+\.)?kairos-dashboard-dy4\.pages\.dev$|^https:\/\/([a-z0-9-]+\.)?pharos-suite\.pages\.dev$|^https:\/\/[a-z0-9-]+\.ml-c38\.workers\.dev$/;
 const EMAIL = /^[^\s@<>()",;:]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 const INTAKE_ID = /^in_[a-z0-9]{20}$/;
 const PC_URL = "https://project-control.ml-c38.workers.dev";
@@ -92,7 +94,9 @@ export async function handleIntake(request: Request, env: Env, url: URL): Promis
     // Martin's view of recent intake, Contextward key only.
     if (!(await keyMatches(request.headers.get("authorization"), env.PHAROS_API_KEY))) return json({ error: "unauthorized" }, 401);
     if (!env.DB) return json({ error: "storage_unavailable" }, 503);
-    const columns = "id, created_at, source, route, project_id, name, email, company, test, status, pc_item_id, pc_status";
+    // note carries what the visitor wrote; the inbox payload and the Project Control
+    // summary leave it out, so this key-gated read is where Martin sees it.
+    const columns = "id, created_at, source, route, project_id, name, email, company, note, test, status, pc_item_id, pc_status";
     const id = url.searchParams.get("id");
     if (id !== null && !INTAKE_ID.test(id)) return json({ error: "invalid_id" }, 422);
     const query = id
