@@ -3,9 +3,15 @@
 # stages/01_suites record: output/suites.md (what ran, on which source) and
 # output/check.md (first line `pass` or `fail: <suites>`). The verdict comes
 # from exit codes only. Network, Docker and credentialed suites stay in CI.
+# On pass, seals the stage with Tabularium when it is installed.
+#
+# Test hooks (bin/test-run-acceptance-suites): CW_SUITES replaces the suite
+# list (one `name|command` per line) and CW_SUITES_OUT the output folder;
+# either one turns sealing off.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${ROOT}/stages/01_suites/output"
+OUT="${CW_SUITES_OUT:-${ROOT}/stages/01_suites/output}"
+TABULARIUM="${TABULARIUM:-${HOME}/.claude/skills/tabularium/scripts/tabularium.py}"
 LOGS="$(mktemp -d "${TMPDIR:-/tmp}/cw-suites.XXXXXX")"
 mkdir -p "${OUT}"
 cd "${ROOT}"
@@ -16,7 +22,15 @@ SUITES=(
   "unit|yarn test:unit"
   "worker|yarn test:worker"
   "native|./bin/test-native-app"
+  "runner|./bin/test-run-acceptance-suites"
 )
+seal=1
+if [[ -n "${CW_SUITES:-}" ]]; then
+  SUITES=()
+  while IFS= read -r line; do [[ -n "${line}" ]] && SUITES+=("${line}"); done <<<"${CW_SUITES}"
+  seal=0
+fi
+[[ -z "${CW_SUITES_OUT:-}" ]] || seal=0
 
 head_sha="$(git rev-parse HEAD)"
 branch="$(git rev-parse --abbrev-ref HEAD)"
@@ -66,4 +80,12 @@ else
   printf 'fail: %s\n' "${failed[*]}" >"${OUT}/check.md"
 fi
 echo "$(head -1 "${OUT}/check.md")  (full logs: ${LOGS})"
-[[ ${#failed[@]} -eq 0 ]]
+[[ ${#failed[@]} -eq 0 ]] || exit 1
+
+if [[ ${seal} -eq 1 ]]; then
+  if [[ -f "${TABULARIUM}" ]]; then
+    python3 -I "${TABULARIUM}" seal stages/01_suites "${ROOT}" --note "bin/run-acceptance-suites on ${head_sha}" || exit 1
+  else
+    echo "Tabularium not found at ${TABULARIUM}: stage not sealed."
+  fi
+fi

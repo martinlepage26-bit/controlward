@@ -4,6 +4,13 @@ All notable changes to this application are documented in this file.
 
 ## Unreleased
 
+- Market gaps can come from an Oracle Autonomous Database instead of Supabase (opt-in, draft): choose it in
+  Integration Center, save the handler URL and a short-lived read bearer in Settings. Supabase stays the
+  default; no Oracle service is configured. See `native-crm/oracle/README.md`.
+- Testing and acceptance follow two stage contracts: `stages/01_suites` (`bin/run-acceptance-suites` runs the
+  offline CI suites, writes a pass/fail record and seals it locally with Tabularium) and `stages/02_acceptance`
+  (in-app check of a packaged build, signed off by Martin). The 2026-10-14 ContextWard reports moved to
+  `_archive/`.
 - Startup and automatic refreshes refuse interactive credential prompts and show
   Access needed when availability is unknown. Explicit Verify/Check access keeps
   normal owner authentication; saved sign-ins and Auto-Pilot preferences remain.
