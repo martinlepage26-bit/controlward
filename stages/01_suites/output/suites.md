@@ -1,16 +1,16 @@
-# Suite run — 2026-12-26T10:10:50Z
+# Suite run — 2026-12-26T12:35:34Z
 
-- Source: `54a21422355c57d824fdad54ece3906fdf36adea` on `feat/emerauld-living-archive`
+- Source: `ff29bd42d1e3b687905564a9fbd72b57c87316b5` on `feat/emerauld-living-archive`
 - Working tree: clean
 - Not run here (CI or explicit release checks): `yarn test` against a Twenty instance, `yarn check:worker`, `bin/test-connected-*`, `swift build -c release`.
 
 | Suite | Command | Exit | Time |
 |---|---|---|---|
-| lint | `yarn lint` | 0 | 1s |
+| lint | `yarn lint` | 0 | 0s |
 | typecheck | `yarn typecheck` | 0 | 0s |
-| unit | `yarn test:unit` | 0 | 0s |
-| worker | `yarn test:worker` | 0 | 1s |
-| native | `./bin/test-native-app` | 0 | 56s |
+| unit | `yarn test:unit` | 0 | 1s |
+| worker | `yarn test:worker` | 0 | 0s |
+| native | `./bin/test-native-app` | 0 | 58s |
 | runner | `./bin/test-run-acceptance-suites` | 0 | 0s |
 
 ## Last 15 lines of each log
@@ -32,7 +32,7 @@
   help: Consider removing this declaration.
 
 Found 2 warnings and 0 errors.
-Finished in 15ms on 37 files with 1 rules using 10 threads.
+Finished in 13ms on 37 files with 1 rules using 10 threads.
 ```
 
 ### typecheck
@@ -50,8 +50,8 @@ Finished in 15ms on 37 files with 1 rules using 10 threads.
 
  Test Files  1 passed (1)
       Tests  1 passed (1)
-   Start at  05:10:51
-   Duration  77ms (transform 10ms, setup 0ms, import 15ms, tests 1ms, environment 0ms)
+   Start at  07:35:35
+   Duration  72ms (transform 9ms, setup 0ms, import 13ms, tests 1ms, environment 0ms)
 ```
 
 ### worker
@@ -60,17 +60,17 @@ Finished in 15ms on 37 files with 1 rules using 10 threads.
 
  RUN  v4.1.11 /Users/pharos_ai/Developer/controlward/pharos-api
 
-(node:5012) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26011) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:5013) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26010) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:5011) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26009) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
  Test Files  3 passed (3)
       Tests  60 passed (60)
-   Start at  05:10:52
-   Duration  146ms (transform 102ms, setup 0ms, import 128ms, tests 80ms, environment 0ms)
+   Start at  07:35:35
+   Duration  139ms (transform 88ms, setup 0ms, import 126ms, tests 79ms, environment 0ms)
 ```
 
 ### native
@@ -88,7 +88,7 @@ PASS  Stamp: source Info.plist unchanged
 Build stamp tests: 11/11 passed
 ......
 ----------------------------------------------------------------------
-Ran 6 tests in 0.008s
+Ran 6 tests in 0.005s
 
 OK
 ```
