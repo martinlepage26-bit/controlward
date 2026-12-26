@@ -3,6 +3,10 @@ import Foundation
 /// An agent or an existing prospect list can supply websites without supplying guessed contacts or AI claims.
 /// Each entry is researched by ControlWard itself, under the normal public-site policy.
 enum WebsiteResearchQueue {
+    /// Own-site fetches wait at least 10 s between requests to one host (`min_seconds_between_requests_per_host`),
+    /// so one website takes about 45 s. The run limit grows with the number of websites, never below three minutes.
+    static func deadlineSeconds(websites: Int) -> Int { max(180, 75 * websites) }
+
     static func parse(_ text: String) throws -> [DiscoveryCandidate] {
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !lines.isEmpty, lines.count <= 10 else { throw DiscoverySearchError.invalidWebsiteQueue }

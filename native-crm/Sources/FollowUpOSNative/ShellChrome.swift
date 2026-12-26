@@ -3,7 +3,7 @@ import AppKit
 
 /// Sidebar order from the approved mockup. Saved views is reachable from the profile menu.
 extension WorkspaceSection {
-    static let sidebarOrder: [WorkspaceSection] = [.overview, .projects, .email, .pipeline, .operations, .intelligence, .integrations,
+    static let sidebarOrder: [WorkspaceSection] = [.overview, .projects, .email, .pipeline, .operations, .intelligence, .integrations, .assistant,
                                                     .contacts, .companies, .opportunities, .tasks, .notes, .activity, .security, .settings]
 }
 

@@ -86,6 +86,8 @@ enum SiteExtractor {
         var people: [Person]
         var linkedinURLs: [String]
         var refusesSolicitation: Bool
+        /// Third-party script and iframe sources, including URLs written in inline scripts. Recorded, never fetched.
+        var embeds: [String] = []
     }
 
     static func read(html: String, url: URL, fetchedAt: Date) -> Page {
@@ -98,7 +100,22 @@ enum SiteExtractor {
                     emails: unique(emails.filter { !$0.isEmpty }), phones: unique(phones.filter { PublishedPhoneRules.key($0) != nil }), phoneCandidates: unique(phones),
                     address: address(in: text), people: people(in: text),
                     linkedinURLs: links.filter { URL(string: $0)?.host.map { HostMatch.belongs($0, to: "linkedin.com") } == true },
-                    refusesSolicitation: refusesSolicitation(text))
+                    refusesSolicitation: refusesSolicitation(text), embeds: embeds(html, base: url))
+    }
+
+    /// Off-site widgets a page loads (a chat window, a booking or screening tool), each as its literal absolute URL.
+    static func embeds(_ html: String, base: URL) -> [String] {
+        var raw = capturePairs(html, #"(?i)<(?:script|iframe)\b[^>]*?\bsrc\s*=\s*(["'])(.+?)\1"#).map(\.1)
+        for block in matches(html, #"(?i)<script\b[^>]*>[\s\S]*?</script>"#).prefix(100) {
+            raw += matches(block, #"(?:https?:|(?<=["']))//[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:/[^\s"'<>\\)`]*)?"#)
+        }
+        let own = base.host.map(HostMatch.registrable) ?? ""
+        return Array(unique(raw.compactMap { value -> String? in
+            guard let url = URL(string: decodeEntities(value), relativeTo: base)?.absoluteURL,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, host.contains("."),
+                  own.isEmpty || !HostMatch.belongs(host, to: own) else { return nil }
+            return String(url.absoluteString.prefix(500))
+        }).prefix(200))
     }
 
     // MARK: - Text

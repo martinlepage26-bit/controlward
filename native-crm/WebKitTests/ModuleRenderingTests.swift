@@ -41,6 +41,51 @@ struct ModuleRenderingTests {
         try expect(refused)
     }
 
+    func archiveViewsRenderInNativeWebKit() async throws {
+        let controller = WorkspaceWebController(module: .projects, document: document, dataStore: .nonPersistent())
+        controller.webView.frame = NSRect(x: 0, y: 0, width: 1100, height: 800)
+        controller.start()
+        try await wait("typeof window.controlWard === 'object'", in: controller.webView)
+        let script = #"""
+        window.fetch = async function(){return {ok:true,json:async()=>({schema:1,stream_id:'synthetic',through:2,next:2,done:true,capture_started:'2026-11-09T00:00:00Z',coverage:'Synthetic retained baseline',rows:[
+        {seq:1,captured_at:'2026-11-09T00:00:00Z',entity:'projects',entity_id:'test-project',operation:'baseline',before_json:null,after_json:JSON.stringify({id:'test-project',title:'Native archive project'})},
+        {seq:2,captured_at:'2026-11-09T00:00:01Z',entity:'notes',entity_id:'test-note',operation:'insert',before_json:null,after_json:JSON.stringify({id:'test-note',project_id:'test-project',body:'Native evidence <script>untrusted</script>'})}
+        ]})};};
+        document.getElementById('navArchive').click();document.getElementById('archiveLoad').click();true;
+        """#
+        _ = try await controller.webView.evaluateJavaScript(script)
+        try await wait("document.getElementById('archiveStatus').textContent.includes('2 retained records')", in: controller.webView)
+        // Projects archive opens Graph-first; verify graph renders, then switch to Timeline and Evidence tabs.
+        try await wait("document.getElementById('archiveGraphFrame')?.dataset.ready === 'true'", in: controller.webView)
+        try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveGraphFrame').dataset.nodeCount === '2'")) as? Bool == true)
+        _ = try await controller.webView.evaluateJavaScript("document.querySelector('[data-archive-tab=timeline]').click();true")
+        try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveBody').textContent.includes('Native archive project')")) as? Bool == true)
+        _ = try await controller.webView.evaluateJavaScript("document.querySelector('[data-archive-tab=evidence]').click();true")
+        try expect((try await controller.webView.evaluateJavaScript("document.getElementById('archiveBody').textContent.includes('Native evidence') && !document.querySelector('#archiveBody script')")) as? Bool == true)
+        try expect(!(try await controller.projectSnapshot()).connected)
+    }
+
+    func hostedProjectsMigrationIfRequested() async throws {
+        guard ProcessInfo.processInfo.environment["CONTROLWARD_TEST_HOSTED_PROJECTS"] == "1" else { return }
+        // Disposable WebKit storage; a deliberately invalid fixture credential
+        // only exercises read/authentication paths on the owning service.
+        let data = WKWebsiteDataStore.nonPersistent()
+        let legacy = WorkspaceWebController(module: .projects, document: document, dataStore: data)
+        legacy.start()
+        try await wait("typeof window.controlWard === 'object'", in: legacy.webView)
+        _ = try await legacy.webView.evaluateJavaScript("localStorage.setItem('pc-config-v4',JSON.stringify({url:'https://project-control.ml-c38.workers.dev',token:'synthetic-migration-fixture'}));true")
+        let hosted = WorkspaceWebController(module: .projects, document: document, dataStore: data, hostedProjects: true)
+        hosted.start()
+        for _ in 0..<300 {
+            if hosted.webView.url?.absoluteString == "https://project-control.ml-c38.workers.dev/",
+               let ready = try? await hosted.webView.evaluateJavaScript("typeof window.controlWard === 'object' && JSON.parse(localStorage.getItem('pc-config-v4')||'{}').token === 'synthetic-migration-fixture'"), ready as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try expect(hosted.webView.url?.absoluteString == "https://project-control.ml-c38.workers.dev/")
+        try expect((try await hosted.webView.evaluateJavaScript("JSON.parse(localStorage.getItem('pc-config-v4')||'{}').token === 'synthetic-migration-fixture'")) as? Bool == true)
+        try expect((try await legacy.webView.evaluateJavaScript("JSON.parse(localStorage.getItem('pc-config-v4')||'{}').token === 'synthetic-migration-fixture'")) as? Bool == true)
+    }
+
     func connectedCaptureIfRequested() async throws {
         guard let endpoint = ProcessInfo.processInfo.environment["CONTROLWARD_TEST_WORKER"] else { return }
         guard let base = URL(string: endpoint), base.host == "127.0.0.1", base.scheme == "http" else {
@@ -153,9 +198,11 @@ struct WebKitTestRunner {
             do {
                 let tests = ModuleRenderingTests()
                 try await tests.dashboardRendersAndPreservesEdits()
+            try await tests.archiveViewsRenderInNativeWebKit()
                 try await tests.storageIsIsolatedAndUnsafeNavigationIsDenied()
                 try await tests.projectOpensStayInTheirRegister()
                 try await tests.connectedCaptureIfRequested()
+                try await tests.hostedProjectsMigrationIfRequested()
                 print("WebKit integration tests: \(ModuleRenderingTests.checks) assertions passed")
                 exit(0)
             } catch { print("FAIL WebKit integration: \(error)"); exit(1) }

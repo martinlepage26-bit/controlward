@@ -20,7 +20,7 @@ struct IntegrationCenterView: View {
             IntegrationCheck(name: "Twenty exchange", detail: "Versioned credential-free JSON snapshot export", state: .ready, symbol: "arrow.triangle.2.circlepath"),
             connectorCheck(.twenty, name: "Live Twenty API", purpose: "Pushes companies, people, opportunities (from leads) and tasks to Twenty on your action, after a preview. Never deletes.", symbol: "network"),
             connectorCheck(.pharos, name: "PHAROS backend", purpose: "Pushes the exchange snapshot to the PHAROS backend on your action.", symbol: "lock.shield"),
-            connectorCheck(.gaps, name: "Gap analysis", purpose: "Reads market gaps from the configured Supabase project as signals. Read-only.", symbol: "scope"),
+            connectorCheck(.gaps, name: "Gap analysis", purpose: "Reads market gaps from \(store.workspace.gapProvider.label) as signals.", symbol: "scope"),
         ]
     }
 
@@ -56,7 +56,10 @@ struct IntegrationCenterView: View {
                     endpointField("Twenty API (e.g. http://localhost:2020)", text: $twentyEndpoint, target: .twenty)
                     endpointField("LeadGen OS", text: $leadgenEndpoint, target: .leadgen)
                     endpointField("PHAROS backend (e.g. https://pharos-contextward-api.ml-c38.workers.dev)", text: $pharosEndpoint, target: .pharos)
-                    endpointField("Gap analysis (Supabase project URL, e.g. https://<project>.supabase.co)", text: $gapsEndpoint, target: .gaps)
+                    Picker("Market gap source", selection: Binding(get: { store.workspace.gapProvider }, set: store.setGapProvider)) {
+                        ForEach(GapProvider.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    endpointField(store.workspace.gapProvider == .oracle ? "Full HTTPS URL of the Oracle GAP v1 handler" : "Gap analysis (Supabase project URL, e.g. https://<project>.supabase.co)", text: $gapsEndpoint, target: .gaps)
                     endpointField("Kairos API (https://kairos.govern-ai.ca)", text: $kairosEndpoint, target: .kairos)
                 }
                 .crmCard()
@@ -170,6 +173,10 @@ struct IntegrationCenterView: View {
                     SectionLabel(text: "Market gap analysis")
                     Text("Imports the active gap clusters from the gap analysis pipeline as signals titled \"Market gap\", with their score as priority. Importing again updates them by cluster id and keeps your owner, status, and next action. Nothing is written back.")
                         .font(.callout).foregroundStyle(.secondary)
+                    if store.workspace.gapProvider == .oracle {
+                        Text("A complete Oracle import retires existing market gaps whose IDs are absent. A complete empty snapshot retires all market gaps.")
+                            .font(.callout)
+                    }
                     HStack {
                         Button("Verify") { Task { await store.verifyConnector(.gaps) } }
                             .buttonStyle(.bordered)
@@ -276,6 +283,7 @@ struct IntegrationCenterView: View {
             gapsEndpoint = store.endpoint(for: .gaps)
             kairosEndpoint = store.endpoint(for: .kairos)
         }
+        .onChange(of: store.workspace.gapProvider) { gapsEndpoint = store.endpoint(for: .gaps) }
     }
 
     @ViewBuilder private func endpointField(_ label: String, text: Binding<String>, target: SyncTarget) -> some View {

@@ -148,10 +148,11 @@ enum QuickScanResearchTests {
                 try expect(!result.canReuse(for: LeadKit.homePage, now: now.addingTimeInterval(-1), calendar: calendar), "future finding reused")
                 result.requestedURL = nil
                 try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar), "missing requested URL assumed")
+                try expect(result.isCurrent, "finished current research is queued again")
                 result.requestedURL = LeadKit.homePage; result.complete = false
-                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar), "incomplete finding reused")
+                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar) && !result.isCurrent, "incomplete finding reused or left out of the queue")
                 result.complete = true; result.researchVersion = QuickScanResearcher.version - 1
-                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar), "old parser finding reused")
+                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar) && !result.isCurrent, "old parser finding reused or left out of the queue")
                 try expect(result.draft(config: researcher.config, suppression: SuppressionList(), now: now) == nil, "old parser draft allowed")
             }),
             ("Recent findings across a local midnight are rechecked in eastern and western timezones", {
@@ -202,6 +203,44 @@ enum QuickScanResearchTests {
                 try expect(inner.urls.count == 5 && inner.requests.allSatisfy { $0.httpMethod == "GET" }, "robots plus four public pages; no send")
                 try expect(result.contacts.allSatisfy { $0.isSupported(in: result.record) }, "contact fields backed by literal source")
                 if let draft { try expect(OutreachSendGate.check(draft, approval: nil, config: researcher.config, suppression: SuppressionList()) != nil, "send still needs approval") }
+            }),
+            ("Chatbots, AI tools, privacy and job disclosures, AI services and AI writing become evidenced signals; look-alikes do not", {
+                let (researcher, inner, candidate) = try fixture("""
+                <h1>Clinique Exemple Nord</h1>
+                <p>Nos dossiers comptables passent par Dext.</p>
+                <p>Clavardez avec notre agent conversationnel en tout temps.</p>
+                <p>Nous offrons la post-édition de traduction automatique.</p>
+                <p>Lisez notre article sur l'intelligence artificielle en santé.</p>
+                <p>Claude Tremblay, notre copilote de projet, vous accompagne.</p>
+                <p>Notre adjointe virtuelle répond aux appels.</p>
+                <a href="/politique-de-confidentialite">Confidentialité</a><a href="/carrieres">Carrières</a>
+                <a href="https://portal.naborly.com/apply/123">Postuler</a>
+                <script src="https://www.chatbase.co/embed.min.js" defer></script>
+                <script>var s=document.createElement('script');s.src='https://embed.tawk.to/abc/default';// init.widget</script>
+                """)
+                inner.respond("https://www.clinique-exemple.test/politique-de-confidentialite", body: """
+                <p>Nous utilisons un traitement automatisé pour présélectionner les demandes de rendez-vous.</p>
+                <p>Si nous utilisons une décision fondée exclusivement sur un traitement automatisé, nous vous en informerons.</p>
+                <p>Nous ne prenons aucune décision automatisée concernant les patients.</p>
+                """)
+                inner.respond("https://www.clinique-exemple.test/carrieres", body: "<p>Vous maîtrisez ChatGPT et les outils d'IA.</p>")
+                let result = await researcher.research(candidate, segmentID: "clinic")
+                let signals = result.verifiedAISignals
+                let found = Set(signals.map { "\($0.kind.rawValue):\($0.detail)" })
+                for expected in ["chatbot:Chatbase", "chat_platform:tawk.to", "ai_tool:Naborly", "ai_tool:Dext", "chatbot:agent conversationnel",
+                                 "ai_service:post-édition", "ai_content:intelligence artificielle", "privacy_disclosure:traitement automatisé"] {
+                    try expect(found.contains(expected), "missing \(expected) in \(found.sorted())")
+                }
+                try expect(signals.contains { $0.kind == .jobRequirement && $0.evidence.url.hasSuffix("/carrieres") }, "AI skills in a job posting")
+                try expect(signals.filter { $0.kind == .privacyDisclosure }.count == 1, "conditional and negated privacy sentences are not disclosures")
+                try expect(!signals.contains { ["Claude", "copilote", "adjointe", "Si nous", "aucune", "init.widget"].contains(where: $0.evidence.excerpt.contains) }, "look-alikes became AI signals")
+                try expect(signals.allSatisfy { $0.isEvidenced(in: result.record.snapshots) } && signals.count == (result.aiSignals ?? []).count, "every signal rests on a stored page")
+                try expect(!inner.urls.contains { $0.contains("chatbase") || $0.contains("tawk") || $0.contains("naborly") }, "widget and tool sources are recorded, never fetched")
+                try expect(!result.hasAIUseEvidence && result.draft(config: researcher.config, suppression: SuppressionList(), now: researcher.clock.now) == nil,
+                           "signals other than an own AI-use sentence never make a quoted draft")
+                try expect(result.lines.contains { $0.hasPrefix("AI signal: AI chatbot: Chatbase") }, "signals reach the lead notes")
+                var stripped = result; stripped.record.snapshots = stripped.record.snapshots.map { var s = $0; s.embeds = nil; return s }
+                try expect(!stripped.verifiedAISignals.contains { $0.kind == .chatbot && $0.detail == "Chatbase" }, "a widget without a stored source counted")
             }),
             ("Bilingual explicit first-party AI use is supported", {
                 for statement in ["We use AI to prepare internal documents", "Our team uses ChatGPT to prepare drafts", "Nous utilisons l’intelligence artificielle dans notre travail", "Notre équipe utilise Copilot pour préparer les documents", "Clinique Exemple Nord uses artificial intelligence for administration", "Nous utilisons ChatGPT sans transmettre de données"] {
@@ -369,7 +408,7 @@ enum QuickScanResearchTests {
                 var legacy = try JSONSerialization.jsonObject(with: JSONEncoder.iso.encode(result)) as! [String: Any]
                 legacy.removeValue(forKey: "researchVersion")
                 let earlier = try JSONDecoder.iso.decode(QuickScanResearchResult.self, from: JSONSerialization.data(withJSONObject: legacy))
-                try expect(earlier.researchVersion == nil && earlier.email == result.email, "older findings stay readable and can be rechecked")
+                try expect(earlier.researchVersion == nil && earlier.email == result.email && !earlier.isCurrent, "older findings stay readable and can be rechecked")
             }),
             ("A withheld draft explains the unchanged address requirement", {
                 let (researcher, _, candidate) = try fixture()

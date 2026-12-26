@@ -159,17 +159,58 @@ import Foundation
         let (candidate, research, _) = try await DiscoveryTests.researchFixture()
         var cache = WebsiteResearchCache(); cache.merge(candidate, result: research); cache.kairosContext = context()
         let key = DiscoveryIntelligence.businessKey(candidate, research: research)
-        let unknown = DiscoveryIntelligence.attention(cache: cache, leads: [])[0]
-        try check(unknown.fit == .unassessed && unknown.recentOpenEnquiries.isEmpty && unknown.interestLabel.contains("unknown"), "content performance or AI use became offer fit/buyer intent")
+        let automatic = DiscoveryIntelligence.attention(cache: cache, leads: [])[0]
+        try check(automatic.fit == .fits && automatic.fitIsAutomatic && automatic.fitReason.contains(research.aiUse.first?.excerpt ?? "<no AI evidence>"),
+                  "an own-site AI-use statement did not set an evidenced automatic fit")
+        try check(automatic.recentOpenEnquiries.isEmpty && automatic.interestLabel.contains("unknown"), "AI use became buyer intent")
+        var withoutAI = research; withoutAI.aiUse = []; withoutAI.aiSignals = []
+        var plain = WebsiteResearchCache(); plain.merge(candidate, result: withoutAI)
+        let outside = DiscoveryIntelligence.attention(cache: plain, leads: [])[0]
+        try check(outside.fit == .outside && outside.fitIsAutomatic && outside.fitReason.contains("no AI signal"),
+                  "complete research without an AI signal was not outside the offer")
+        let page = research.record.snapshots[0].url
+        var chatbotOnly = withoutAI
+        chatbotOnly.record.snapshots[0].embeds = ["https://www.chatbase.co/embed.min.js"]
+        chatbotOnly.aiSignals = [AISignal(kind: .chatbot, detail: "Chatbase", evidence: FactEvidence(url: page, excerpt: "https://www.chatbase.co/embed.min.js"))]
+        var signalled = WebsiteResearchCache(); signalled.merge(candidate, result: chatbotOnly)
+        let chatbot = DiscoveryIntelligence.attention(cache: signalled, leads: [])[0]
+        try check(chatbot.fit == .fits && chatbot.fitReason.contains("AI chatbot: Chatbase"), "an evidenced chatbot did not set the fit")
+        chatbotOnly.record.snapshots[0].embeds = nil
+        signalled = WebsiteResearchCache(); signalled.merge(candidate, result: chatbotOnly)
+        try check(DiscoveryIntelligence.attention(cache: signalled, leads: [])[0].fit == .outside, "a signal without a stored source set the fit")
+        try check(DiscoveryIntelligence.fitSummary([automatic, outside]) == "2 businesses: 1 fit the offer, 1 outside, 0 fit unknown.", "fit summary miscounted")
+        let expected: [String: (gap: FitGap, words: String)] = [
+            "unresearched": (.notResearched, "not researched yet"), "incomplete": (.stopped, "stopped before it finished"),
+            "earlier version": (.earlierVersion, "earlier version (\(QuickScanResearcher.version - 1))"), "unverified": (.unverified, "could not be confirmed")]
+        for state in ["incomplete", "earlier version", "unresearched", "unverified"] {
+            var partial = research, listed = candidate
+            if state == "incomplete" { partial.complete = false }
+            if state == "earlier version" { partial.researchVersion = QuickScanResearcher.version - 1 }
+            if state == "unverified" { listed.website = "https://unrelated-site.example.test/" }
+            var unsettled = WebsiteResearchCache()
+            if state == "unresearched" { unsettled.discover([listed]) } else { unsettled.merge(listed, result: partial) }
+            let item = DiscoveryIntelligence.attention(cache: unsettled, leads: [])[0]
+            let want = expected[state]!
+            try check(item.fit == .unassessed && item.fitIsAutomatic, "\(state) research decided offer fit")
+            try check(DiscoveryIntelligence.fitGap(item.business) == want.gap && item.fitReason.contains(want.words), "\(state) research gave the wrong reason: \(item.fitReason)")
+            try check(DiscoveryIntelligence.fitSummary([item]).hasSuffix("1 fit unknown (1 \(want.gap.summary))."), "\(state) summary")
+            let queuedAgain = unsettled.results.values.first.map { !$0.isCurrent } ?? true
+            try check(queuedAgain == (state != "unverified"), "\(state) research queue currency")
+        }
         let incoming = enquiry(); var duplicate = incoming; duplicate.id = UUID()
         cache.kairosContext!.enquiryStates = [incoming.sourceID!: .init(intent: "lead", status: "open", lastMessageAt: incoming.sourceUpdatedAt!, hasIncomingText: true)]
         cache.enquiryBusinessLinks = [incoming.sourceID!: .init(businessKey: key, confirmedAt: Date.now.ISO8601Format())]
         var assessment = DiscoveryIntelligence.attention(cache: cache, leads: [incoming, duplicate])[0]
         try check(assessment.enquiries.count == 1 && assessment.recentOpenEnquiries.count == 1 && !assessment.business.supportedContacts.isEmpty, "enquiry dedupe or independent contact evidence failed")
-        cache.fitReviews = [key: .init(decision: .fits, reason: "Owner reviewed the audience", reviewedAt: Date.now.ISO8601Format(), strategyRevision: cache.kairosContext!.strategyRevision)]
-        try check(DiscoveryIntelligence.attention(cache: cache, leads: [incoming])[0].fit == .fits, "explained fit was not used")
+        cache.fitReviews = [key: .init(decision: .outside, reason: "Owner reviewed the audience", reviewedAt: Date.now.ISO8601Format(), strategyRevision: cache.kairosContext!.strategyRevision)]
+        let reviewed = DiscoveryIntelligence.attention(cache: cache, leads: [incoming])[0]
+        try check(reviewed.fit == .outside && !reviewed.fitIsAutomatic && reviewed.fitReason == "Owner reviewed the audience", "explained fit did not replace the automatic decision")
+        cache.fitReviews![key]!.decision = .unassessed
+        try check(DiscoveryIntelligence.attention(cache: cache, leads: [incoming])[0].fitIsAutomatic, "a Fit unknown review did not hand the decision back")
+        cache.fitReviews![key]!.decision = .outside
         cache.kairosContext!.strategyRevision = UUID()
-        try check(DiscoveryIntelligence.attention(cache: cache, leads: [incoming])[0].fit == .unassessed, "changed targeting kept a stale fit decision")
+        let stale = DiscoveryIntelligence.attention(cache: cache, leads: [incoming])[0]
+        try check(stale.fit == .fits && stale.fitIsAutomatic && stale.fitReason.contains("predates"), "changed targeting kept a stale fit decision")
         for state in ["closed", "old", "future", "missing"] {
             var row = incoming
             if state == "closed" { row.status = .won }

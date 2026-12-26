@@ -30,8 +30,30 @@ research. CRM identities, contacts, sent history and unsent drafts are retained.
 
 Each business has three independent assessments:
 
-- **Fit:** an explained owner review against the audience and offer. A changed
-  KAIROS strategy invalidates the previous fit decision until reviewed again.
+- **Fit:** set automatically from AI signals (Martin, 2026-12-26). A business
+  fits when its own website shows any of: a sentence saying it uses AI; an AI
+  chatbot (Chatbase, Botpress, Voiceflow, Copilot Studio, Dialogflow and
+  others); a chat platform that offers AI replies (Intercom, Zendesk, Tidio,
+  tawk.to and others; whether the AI is on is unknown); an AI-based tool (Dext,
+  Naborly, AppFolio, Manatal, HireVue, DeepL and others); a privacy notice
+  disclosing AI or automated decisions; a job posting mentioning AI; an
+  AI-based service (machine-translation post-editing, a chatbot); or its own
+  writing about AI. Each signal keeps its sentence, link or widget source and
+  page; widget sources are recorded, never fetched. Negated sentences,
+  conditional privacy promises, first names such as Claude and "adjointe
+  virtuelle" do not count. Social-media pages are not read. Complete research
+  with no signal is outside the offer. Fit stays unknown, with the reason and
+  the action that settles it, when the website is not researched yet, research
+  stopped early, it was researched before AI signals (version below 6), or the
+  pages could not be confirmed as the business's own. A line above the list
+  counts fits, outside and each unknown reason. Research queued websites
+  researches again anything not finished by the current version, and its time
+  limit is 75 seconds per website (at least three minutes), because own-site
+  fetches wait 10 seconds between requests. Only a sentence saying the business uses
+  AI can be quoted in a Quick Scan draft. An explained owner
+  review replaces the automatic decision, and saving Fit unknown hands it back.
+  A changed KAIROS strategy invalidates the review, and the automatic decision
+  returns until the business is reviewed again.
 - **Interest:** confirmed, source-backed incoming enquiries. Open enquiries with
   recorded text, a matching source date within 30 days, and current lead
   classification in the inbox snapshot receive current attention. Ignored or
@@ -41,7 +63,7 @@ Each business has three independent assessments:
 - **Contactability:** contact routes supported by the checked business website.
   Publication does not establish deliverability or ownership of a personal inbox.
 
-Attention order favors recent open enquiries, then reviewed fit and supported
+Attention order favors recent open enquiries, then fit and supported
 contact routes; outside-offer businesses come last. There is no blended buyer
 score. Likes, impressions and content scores never change individual interest.
 

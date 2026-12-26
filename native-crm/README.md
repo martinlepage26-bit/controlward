@@ -50,6 +50,8 @@ See [native Twenty acceptance](../docs/twenty-native-acceptance-20261107.md) for
 
 ## Build and test
 
+Market gap imports default to Supabase. The opt-in Oracle Autonomous Database adapter, unpublished ORDS handler, wire contract and offline test command are documented in the [Oracle GAP integration draft](oracle/README.md).
+
 For agent-assisted prospect discovery, describe the target to an agent with public
 web search. The agent uses `bin/controlward-research` to pass names and business
 URLs directly to the open app; ControlWard researches its own contact details and
