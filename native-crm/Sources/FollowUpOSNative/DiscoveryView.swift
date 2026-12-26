@@ -111,7 +111,9 @@ struct DiscoveryView: View {
 
             Text("Attention order: recent open enquiries, offer fit, then website-published contact routes. ControlWard marks a business as fitting when its own website shows an AI signal: it says it uses AI, runs a chatbot or a chat platform with AI replies, names an AI-based tool, covers AI in its privacy notice or job postings, offers an AI-based service or writes about AI. Your fit review replaces that. Outside-offer businesses come last. Unknown interest stays unknown; content metrics do not affect it.")
                 .font(.caption).foregroundStyle(.secondary)
-            List(attention) { assessment in
+            let assessments = attention
+            if !assessments.isEmpty { Text(DiscoveryIntelligence.fitSummary(assessments)).font(.caption.weight(.semibold)) }
+            List(assessments) { assessment in
                 let candidate = assessment.business.candidate
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "building.2.crop.circle").foregroundStyle(CRMTheme.steel).padding(.top, 2)
@@ -210,8 +212,9 @@ struct DiscoveryView: View {
         guard !searching else { return }
         let task = Task { await search(queued: queued); deadlineTask?.cancel(); searchTask = nil }
         searchTask = task
+        let seconds = WebsiteResearchQueue.deadlineSeconds(websites: siteLimit)
         deadlineTask = Task {
-            do { try await Task.sleep(for: .seconds(180)) } catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             task.cancel()
         }
     }
@@ -233,8 +236,12 @@ struct DiscoveryView: View {
         results = []
         if !queued { researchResults = [:] }
         addedIDs = []
-        progress = "Finding businesses. Website research has a three-minute limit; completed results are kept."
-        defer { searching = false; if Task.isCancelled { progress = "Research stopped. Completed findings are available below." } }
+        let minutes = (WebsiteResearchQueue.deadlineSeconds(websites: siteLimit) + 59) / 60
+        progress = "Finding businesses. Website research stops after \(minutes) minutes; completed results are kept."
+        defer {
+            searching = false
+            if Task.isCancelled { progress = "Research stopped. Completed findings are kept below; click Research queued websites to continue the queue." }
+        }
         do {
             if queued { results = try WebsiteResearchQueue.parse(websiteQueue) }
             else { results = try await DiscoveryClient().search(category: category.selector, latitude: lat, longitude: lon, radiusMeters: radius, limit: 50) }
@@ -248,7 +255,7 @@ struct DiscoveryView: View {
             let guarded = GuardedLeadTransport(config: config, inner: InteractiveLeadTransport(inner: URLSessionLeadTransport()), audit: audit)
             let researcher = QuickScanResearcher(config: config, transport: guarded, clock: SystemLeadClock())
             if queued { researchResults = researchResults.filter { key, _ in results.contains { $0.sourceID == key } } }
-            let pending = results.filter { $0.website != nil && (!queued || researchResults[$0.sourceID]?.complete != true) }
+            let pending = results.filter { $0.website != nil && (!queued || researchResults[$0.sourceID]?.isCurrent != true) }
             let selected = Array((pending.isEmpty ? results.filter { $0.website != nil } : pending).prefix(siteLimit))
             let trades: Set<DiscoveryCategory> = [.contractor, .plumber, .electrician, .landscaping]
             let matching = config.segments.first { $0.osmSelectors.contains(category.selector) }
@@ -268,7 +275,10 @@ struct DiscoveryView: View {
             }
             let evidenced = researchResults.values.filter(\.hasAIUseEvidence).count
             let signalled = researchResults.values.filter { !$0.verifiedAISignals.isEmpty }.count
-            progress = "\(results.count) listings; \(researchResults.count) websites checked; \(signalled) with an AI signal, \(evidenced) stating AI use. Contact sources and unknowns are shown below. Nothing sent."
+            let remaining = queued ? results.filter { $0.website != nil && researchResults[$0.sourceID]?.isCurrent != true }.count : 0
+            progress = "\(results.count) listings; \(researchResults.count) websites checked; \(signalled) with an AI signal, \(evidenced) stating AI use. "
+                + (remaining > 0 ? "\(remaining) queued website(s) still to research: click Research queued websites again. " : "")
+                + "Contact sources and unknowns are shown below. Nothing sent."
         }
         catch { self.error = error.localizedDescription }
     }

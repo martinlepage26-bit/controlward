@@ -19,6 +19,33 @@ struct DiscoveryBusiness: Identifiable, Sendable {
     }
 }
 
+/// Why the automatic fit is unknown. Each case names the action that settles it.
+enum FitGap: CaseIterable, Sendable {
+    case notResearched, stopped, earlierVersion, unverified
+
+    var summary: String {
+        switch self {
+        case .notResearched: "not researched yet"
+        case .stopped: "research stopped early"
+        case .earlierVersion: "researched before AI signals"
+        case .unverified: "website not confirmed"
+        }
+    }
+
+    func reason(_ research: QuickScanResearchResult?) -> String {
+        switch self {
+        case .notResearched:
+            "Automatic: not researched yet. Put the website in the queue and click Research queued websites."
+        case .stopped:
+            "Automatic: research stopped before it finished (time limit or Stop). Click Research queued websites again."
+        case .earlierVersion:
+            "Automatic: researched by an earlier version (\(research?.researchVersion ?? 0)) that did not look for AI signals. Put the website in the queue to research it again."
+        case .unverified:
+            "Automatic: the checked pages could not be confirmed as this business's own website, so ControlWard does not decide. Use Review fit to decide yourself."
+        }
+    }
+}
+
 struct DiscoveryAttention: Identifiable, Sendable {
     var business: DiscoveryBusiness
     var fit: DiscoveryFit
@@ -98,16 +125,35 @@ enum DiscoveryIntelligence {
     /// complete research with none is outside the offer. Incomplete, earlier-version or unverified research stays
     /// unknown. Interest and contactability keep their own evidence.
     static func automaticFit(_ business: DiscoveryBusiness) -> (fit: DiscoveryFit, reason: String) {
-        guard let research = business.research, business.verifiedWebsite,
-              research.researchVersion == QuickScanResearcher.version else {
-            return (.unassessed, "Automatic: website research is incomplete, from an earlier version or not verified on the business website. Research it again.")
-        }
+        if let gap = fitGap(business) { return (.unassessed, gap.reason(business.research)) }
+        guard let research = business.research else { return (.unassessed, FitGap.notResearched.reason(nil)) }
         let signals = research.verifiedAISignals
         guard !signals.isEmpty else {
             return (.outside, "Automatic: no AI signal on the \(research.record.snapshots.count) page(s) checked on the business's own website. Social-media pages are not read.")
         }
         let more = signals.count > 3 ? " And \(signals.count - 3) more." : ""
         return (.fits, "Automatic: \(signals.count) AI signal(s) on the business's own website. " + signals.prefix(3).map { $0.summary + "." }.joined(separator: " ") + more)
+    }
+
+    /// Why ControlWard cannot decide fit yet, in the order the website queue resolves it. Nil once research can decide.
+    static func fitGap(_ business: DiscoveryBusiness) -> FitGap? {
+        guard let research = business.research else { return .notResearched }
+        if !research.complete { return .stopped }
+        if research.researchVersion != QuickScanResearcher.version { return .earlierVersion }
+        return business.verifiedWebsite ? nil : .unverified
+    }
+
+    /// One line above the list: how many fit, how many are outside and why the rest are unknown.
+    static func fitSummary(_ items: [DiscoveryAttention]) -> String {
+        let fits = items.filter { $0.fit == .fits }.count, outside = items.filter { $0.fit == .outside }.count
+        let unknown = items.filter { $0.fit == .unassessed }
+        var line = "\(items.count) businesses: \(fits) fit the offer, \(outside) outside, \(unknown.count) fit unknown"
+        let gaps = FitGap.allCases.compactMap { gap -> String? in
+            let n = unknown.filter { fitGap($0.business) == gap }.count
+            return n == 0 ? nil : "\(n) \(gap.summary)"
+        }
+        if !gaps.isEmpty { line += " (" + gaps.joined(separator: ", ") + ")" }
+        return line + "."
     }
 
     static func attention(cache: WebsiteResearchCache, leads: [Lead], now: Date = .now) -> [DiscoveryAttention] {

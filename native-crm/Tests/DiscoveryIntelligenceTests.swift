@@ -178,13 +178,24 @@ import Foundation
         chatbotOnly.record.snapshots[0].embeds = nil
         signalled = WebsiteResearchCache(); signalled.merge(candidate, result: chatbotOnly)
         try check(DiscoveryIntelligence.attention(cache: signalled, leads: [])[0].fit == .outside, "a signal without a stored source set the fit")
-        for state in ["incomplete", "earlier version", "unresearched"] {
-            var partial = research
+        try check(DiscoveryIntelligence.fitSummary([automatic, outside]) == "2 businesses: 1 fit the offer, 1 outside, 0 fit unknown.", "fit summary miscounted")
+        let expected: [String: (gap: FitGap, words: String)] = [
+            "unresearched": (.notResearched, "not researched yet"), "incomplete": (.stopped, "stopped before it finished"),
+            "earlier version": (.earlierVersion, "earlier version (\(QuickScanResearcher.version - 1))"), "unverified": (.unverified, "could not be confirmed")]
+        for state in ["incomplete", "earlier version", "unresearched", "unverified"] {
+            var partial = research, listed = candidate
             if state == "incomplete" { partial.complete = false }
             if state == "earlier version" { partial.researchVersion = QuickScanResearcher.version - 1 }
+            if state == "unverified" { listed.website = "https://unrelated-site.example.test/" }
             var unsettled = WebsiteResearchCache()
-            if state == "unresearched" { unsettled.discover([candidate]) } else { unsettled.merge(candidate, result: partial) }
-            try check(DiscoveryIntelligence.attention(cache: unsettled, leads: [])[0].fit == .unassessed, "\(state) research decided offer fit")
+            if state == "unresearched" { unsettled.discover([listed]) } else { unsettled.merge(listed, result: partial) }
+            let item = DiscoveryIntelligence.attention(cache: unsettled, leads: [])[0]
+            let want = expected[state]!
+            try check(item.fit == .unassessed && item.fitIsAutomatic, "\(state) research decided offer fit")
+            try check(DiscoveryIntelligence.fitGap(item.business) == want.gap && item.fitReason.contains(want.words), "\(state) research gave the wrong reason: \(item.fitReason)")
+            try check(DiscoveryIntelligence.fitSummary([item]).hasSuffix("1 fit unknown (1 \(want.gap.summary))."), "\(state) summary")
+            let queuedAgain = unsettled.results.values.first.map { !$0.isCurrent } ?? true
+            try check(queuedAgain == (state != "unverified"), "\(state) research queue currency")
         }
         let incoming = enquiry(); var duplicate = incoming; duplicate.id = UUID()
         cache.kairosContext!.enquiryStates = [incoming.sourceID!: .init(intent: "lead", status: "open", lastMessageAt: incoming.sourceUpdatedAt!, hasIncomingText: true)]

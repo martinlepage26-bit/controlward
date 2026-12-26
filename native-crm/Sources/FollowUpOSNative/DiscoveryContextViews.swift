@@ -48,7 +48,7 @@ struct DiscoveryContextPanel: View {
                         Text("Use these aggregate results to choose topics and segments to test. They do not establish an individual prospect's buying intent. Source: \(context.endpoint)/v1/insights · retrieved \(context.fetchedAt)")
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     } else {
-                        Text("Refresh the existing KAIROS API connection to read its saved audience, positioning, inbox availability and aggregate content results. Fit stays unknown until reviewed. Browser sign-in and the native API connection are separate.")
+                        Text("Refresh the existing KAIROS API connection to read its saved audience, positioning, inbox availability and aggregate content results. Offer fit comes from AI signals on each business website, not from KAIROS. Browser sign-in and the native API connection are separate.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(.top, 6)

@@ -148,10 +148,11 @@ enum QuickScanResearchTests {
                 try expect(!result.canReuse(for: LeadKit.homePage, now: now.addingTimeInterval(-1), calendar: calendar), "future finding reused")
                 result.requestedURL = nil
                 try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar), "missing requested URL assumed")
+                try expect(result.isCurrent, "finished current research is queued again")
                 result.requestedURL = LeadKit.homePage; result.complete = false
-                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar), "incomplete finding reused")
+                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar) && !result.isCurrent, "incomplete finding reused or left out of the queue")
                 result.complete = true; result.researchVersion = QuickScanResearcher.version - 1
-                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar), "old parser finding reused")
+                try expect(!result.canReuse(for: LeadKit.homePage, now: now, calendar: calendar) && !result.isCurrent, "old parser finding reused or left out of the queue")
                 try expect(result.draft(config: researcher.config, suppression: SuppressionList(), now: now) == nil, "old parser draft allowed")
             }),
             ("Recent findings across a local midnight are rechecked in eastern and western timezones", {
@@ -407,7 +408,7 @@ enum QuickScanResearchTests {
                 var legacy = try JSONSerialization.jsonObject(with: JSONEncoder.iso.encode(result)) as! [String: Any]
                 legacy.removeValue(forKey: "researchVersion")
                 let earlier = try JSONDecoder.iso.decode(QuickScanResearchResult.self, from: JSONSerialization.data(withJSONObject: legacy))
-                try expect(earlier.researchVersion == nil && earlier.email == result.email, "older findings stay readable and can be rechecked")
+                try expect(earlier.researchVersion == nil && earlier.email == result.email && !earlier.isCurrent, "older findings stay readable and can be rechecked")
             }),
             ("A withheld draft explains the unchanged address requirement", {
                 let (researcher, _, candidate) = try fixture()

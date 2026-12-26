@@ -42,8 +42,14 @@ Each business has three independent assessments:
   page; widget sources are recorded, never fetched. Negated sentences,
   conditional privacy promises, first names such as Claude and "adjointe
   virtuelle" do not count. Social-media pages are not read. Complete research
-  with no signal is outside the offer; incomplete, earlier-version or
-  unverified research stays unknown. Only a sentence saying the business uses
+  with no signal is outside the offer. Fit stays unknown, with the reason and
+  the action that settles it, when the website is not researched yet, research
+  stopped early, it was researched before AI signals (version below 6), or the
+  pages could not be confirmed as the business's own. A line above the list
+  counts fits, outside and each unknown reason. Research queued websites
+  researches again anything not finished by the current version, and its time
+  limit is 75 seconds per website (at least three minutes), because own-site
+  fetches wait 10 seconds between requests. Only a sentence saying the business uses
   AI can be quoted in a Quick Scan draft. An explained owner
   review replaces the automatic decision, and saving Fit unknown hands it back.
   A changed KAIROS strategy invalidates the review, and the automatic decision

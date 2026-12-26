@@ -135,6 +135,8 @@ enum DiscoveryTests {
     static func websiteQueuesKeepInputsUnverifiedAndRejectPrivateURLs() throws {
         let queue = try WebsiteResearchQueue.parse("Example | https://www.example.test/en/about?tracking=1#top\nOther label | https://example.test/contact")
         try expect(queue.count == 1 && queue[0].sourceID == "website:example.test", "domain dedupe")
+        try expect(WebsiteResearchQueue.deadlineSeconds(websites: 1) == 180 && WebsiteResearchQueue.deadlineSeconds(websites: 5) == 375,
+                   "the run limit does not leave about 45 s per website")
         try expect(queue[0].email == nil && queue[0].phone == nil && queue[0].website == "https://www.example.test/en/about", "queue supplies no guessed contact or AI claim")
         try expect(!queue[0].evidence.contains("Map coordinates") && queue[0].categoryLocationPoints == 0, "website queue invents no location or geographic fit")
         try expect(LeadWorkflow.origin(of: { var l = Lead.blank(); l.sourceID = queue[0].sourceID; return l }()) == .prospectSearch, "outbound origin")

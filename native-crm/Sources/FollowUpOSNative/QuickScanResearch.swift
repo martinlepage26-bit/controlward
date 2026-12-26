@@ -242,6 +242,9 @@ struct QuickScanResearchResult: Codable, Equatable, Sendable {
     var issues: [String] = []
     var complete = true
 
+    /// Finished by this release's researcher. Anything else is researched again from the website queue.
+    var isCurrent: Bool { complete && researchVersion == QuickScanResearcher.version }
+
     var hasAIUseEvidence: Bool {
         !aiUse.isEmpty && aiUse.allSatisfy { ProspectResearcher.isEvidenced($0, in: record.snapshots) }
     }
