@@ -5,6 +5,12 @@ SCRIPT_DIR="${0:A:h}"
 PROJECT_ROOT="${SCRIPT_DIR:h}"
 SOURCE_ROOT="${PROJECT_ROOT}/native-crm/Sources/FollowUpOSNative"
 BUILD_ROOT="${PROJECT_ROOT}/native-crm/.build/native-smoke-tests"
+if [[ "${1:-}" == --gaps ]]; then
+  # The usual native-crm/.build may be linked to a machine-wide compiler cache.
+  BUILD_ROOT="${PROJECT_ROOT}/build/gap-tests"
+  export TMPDIR="${BUILD_ROOT}/tmp/" CLANG_MODULE_CACHE_PATH="${BUILD_ROOT}/modules"
+  mkdir -p "${TMPDIR}" "${CLANG_MODULE_CACHE_PATH}"
+fi
 TEST_BINARY="${BUILD_ROOT}/FollowUpOSNativeSmokeTests"
 
 mkdir -p "${BUILD_ROOT}"
@@ -14,6 +20,7 @@ swiftc -D CONTEXTWARD_ACCEPTANCE -parse-as-library -swift-version 6 \
   "${SOURCE_ROOT}/AppStore.swift" \
   "${SOURCE_ROOT}/Security.swift" \
   "${SOURCE_ROOT}/Integrations.swift" \
+  "${SOURCE_ROOT}/OracleGapClient.swift" \
   "${SOURCE_ROOT}/Resend.swift" \
   "${SOURCE_ROOT}/Discovery.swift" \
   "${SOURCE_ROOT}/DiscoveryModels.swift" \
@@ -63,6 +70,7 @@ swiftc -D CONTEXTWARD_ACCEPTANCE -parse-as-library -swift-version 6 \
   "${PROJECT_ROOT}/native-crm/Tests/TwentyConnectedTests.swift" \
   "${PROJECT_ROOT}/native-crm/Tests/LeadInboxTests.swift" \
   "${PROJECT_ROOT}/native-crm/Tests/GapAnalysisTests.swift" \
+  "${PROJECT_ROOT}/native-crm/Tests/OracleGapTests.swift" \
   "${PROJECT_ROOT}/native-crm/Tests/KairosTests.swift" \
   "${PROJECT_ROOT}/native-crm/Tests/MailIntakeTests.swift" \
   "${PROJECT_ROOT}/native-crm/Tests/MailboxTests.swift" \
@@ -95,7 +103,7 @@ swiftc -D CONTEXTWARD_ACCEPTANCE -parse-as-library -swift-version 6 \
   "${PROJECT_ROOT}/native-crm/Tests/NativeSmokeTests.swift" \
   -o "${TEST_BINARY}"
 
-if [[ "${1:-}" == --connected-pharos || "${1:-}" == --connected-twenty || "${1:-}" == --connected-kairos || "${1:-}" == --connected-gaps || "${1:-}" == --discovery-intelligence || "${1:-}" == --credential-access || "${1:-}" == --resend || "${1:-}" == --mail-leads || "${1:-}" == --mail-control || "${1:-}" == --quickscan-research || "${1:-}" == --agent-research ]]; then
+if [[ "${1:-}" == --gaps || "${1:-}" == --connected-pharos || "${1:-}" == --connected-twenty || "${1:-}" == --connected-kairos || "${1:-}" == --connected-gaps || "${1:-}" == --discovery-intelligence || "${1:-}" == --credential-access || "${1:-}" == --resend || "${1:-}" == --mail-leads || "${1:-}" == --mail-control || "${1:-}" == --quickscan-research || "${1:-}" == --agent-research ]]; then
   "${TEST_BINARY}" "$@"
   exit
 fi
