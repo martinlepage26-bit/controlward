@@ -11,6 +11,7 @@ All notable changes to this application are documented in this file.
   offline CI suites, writes a pass/fail record and seals it locally with Tabularium) and `stages/02_acceptance`
   (in-app check of a packaged build, signed off by Martin). The 2026-10-14 ContextWard reports moved to
   `_archive/`.
+- Native builds pin Swift 6.4 (`native-crm/.swift-version`), the toolchain the full native suite passed on.
 - Startup and automatic refreshes refuse interactive credential prompts and show
   Access needed when availability is unknown. Explicit Verify/Check access keeps
   normal owner authentication; saved sign-ins and Auto-Pilot preferences remain.

@@ -15,7 +15,7 @@ Do NOT load: the other dated records in `../../docs/`, the whole completion ledg
 
 ## Process
 1. Run `python3 -I ~/.claude/skills/tabularium/scripts/tabularium.py verify --stage stages/02_acceptance`. If it is red, or stage 01's `check.md` is not `pass`, stop and say which.
-2. Build and package the source stage 01 tested: `bin/build-native-app`, then `bin/package-native-app`.
+2. Build and package the source stage 01 tested, in a normal shell: `bin/package-native-app`. It runs `bin/build-native-app` (tests, release build, build stamp, signing), then zips to `native-crm/release/` with a `.sha256` and re-verifies the extracted app. The stamp must say `dirty=false`.
 3. Copy `../../_templates/acceptance-record.md` to `output/<YYYYMMDD>-<topic>.md` and fill it: reviewed build, what was actually done in the app, scope.
 4. Synthetic data in an isolated review workspace only: no owner mailbox, connector, outreach or production change.
 5. Record what happened, including failures. Claim nothing that was not run.
