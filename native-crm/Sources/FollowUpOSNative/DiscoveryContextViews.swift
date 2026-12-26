@@ -67,7 +67,7 @@ struct DiscoveryAssessmentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text("Fit · " + attention.fit.label).font(.caption.weight(.semibold))
+                Text("Fit · " + attention.fit.label + (attention.fitIsAutomatic ? " (automatic)" : "")).font(.caption.weight(.semibold))
                 Button("Review fit", action: reviewFit).font(.caption)
             }
             Text(attention.fitReason).font(.caption).foregroundStyle(.secondary)
@@ -218,7 +218,7 @@ struct DiscoveryFitReviewView: View {
             Text("Business source: " + attention.business.candidate.sourceURL).font(.caption).textSelection(.enabled)
             Picker("Fit decision", selection: $decision) { ForEach(DiscoveryFit.allCases) { Text($0.label).tag($0) } }
             TextField("Reason and supporting offer/audience evidence", text: $reason, axis: .vertical).lineLimit(3...6)
-            Text("This is your explained assessment. Incoming interest and contactability retain their own evidence.").font(.caption).foregroundStyle(.secondary)
+            Text("This is your explained assessment and replaces ControlWard's automatic decision. Save Fit unknown to hand the decision back. Incoming interest and contactability retain their own evidence.").font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).font(.caption).foregroundStyle(CRMTheme.rust) }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }

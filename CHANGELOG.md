@@ -4,6 +4,11 @@ All notable changes to this application are documented in this file.
 
 ## Unreleased
 
+- Find prospects decides offer fit itself, from AI use only: a business whose own website states that it uses
+  AI is marked Fits the offer, with the quote and page; complete research without that statement is Outside the
+  offer; incomplete or earlier-version research stays Fit unknown. Your fit review replaces the automatic
+  decision, and saving Fit unknown hands it back. The website queue box is taller, and results keep a usable
+  height.
 - Prospect search covers three more target segments, confirmed by Martin on 2026-12-26: recruitment and
   staffing agencies (`office=employment_agency`), property and condominium managers
   (`office=property_management`), and accounting and bookkeeping firms (`office=accountant`,

@@ -23,6 +23,8 @@ struct DiscoveryAttention: Identifiable, Sendable {
     var business: DiscoveryBusiness
     var fit: DiscoveryFit
     var fitReason: String
+    /// True when ControlWard set the fit from its own research; a current owner review replaces it.
+    var fitIsAutomatic = false
     var enquiries: [Lead]
     var recentOpenEnquiries: [Lead]
     var latestRecentAt: Date?
@@ -90,6 +92,20 @@ enum DiscoveryIntelligence {
         return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 
+    /// Martin Lepage, 26 Dec 2026: ControlWard decides offer fit itself, on AI use only. A business fits when its own
+    /// website states that it uses AI; complete research without that statement is outside the offer. Incomplete,
+    /// earlier-version or unverified research stays unknown. Interest and contactability keep their own evidence.
+    static func automaticFit(_ business: DiscoveryBusiness) -> (fit: DiscoveryFit, reason: String) {
+        guard let research = business.research, business.verifiedWebsite,
+              research.researchVersion == QuickScanResearcher.version else {
+            return (.unassessed, "Automatic: website research is incomplete, from an earlier version or not verified on the business website. Research it again.")
+        }
+        if research.hasAIUseEvidence, let quote = research.aiUse.first {
+            return (.fits, "Automatic: the business's own website states that it uses AI: « \(quote.excerpt) » (\(quote.url)).")
+        }
+        return (.outside, "Automatic: no statement of AI use on the \(research.record.snapshots.count) page(s) checked on the business's own website.")
+    }
+
     static func attention(cache: WebsiteResearchCache, leads: [Lead], now: Date = .now) -> [DiscoveryAttention] {
         let incoming = enquiries(leads)
         let dates = Dictionary(uniqueKeysWithValues: incoming.map { ($0.sourceID!, date($0.sourceUpdatedAt)) })
@@ -97,10 +113,13 @@ enum DiscoveryIntelligence {
             cache.enquiryBusinessLinks![$0.sourceID!]!.businessKey!
         }
         return businesses(cache).map { business in
-            let review = cache.fitReviews?[business.id]
-            let currentReview = review == nil || review?.strategyRevision == cache.kairosContext?.strategyRevision
-            let fit = currentReview ? (review?.decision ?? .unassessed) : .unassessed
-            let reason = currentReview ? (review?.reason ?? "Review this business against your audience and offer.") : "KAIROS targeting changed; review the previous fit decision again."
+            // A review saved as "Fit unknown" hands the decision back to ControlWard.
+            let review = cache.fitReviews?[business.id].flatMap { $0.decision == .unassessed ? nil : $0 }
+            let currentReview = review.flatMap { $0.strategyRevision == cache.kairosContext?.strategyRevision ? $0 : nil }
+            let automatic = automaticFit(business)
+            let fit = currentReview?.decision ?? automatic.fit
+            var reason = currentReview?.reason ?? automatic.reason
+            if review != nil && currentReview == nil { reason += " Your earlier fit review predates the current KAIROS targeting." }
             let linked = linkedByBusiness[business.id] ?? []
             let recent = linked.filter {
                 guard business.verifiedWebsite, $0.status.isOpen, !($0.sourceMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -117,7 +136,8 @@ enum DiscoveryIntelligence {
                 }
                 return "\(enquiry.sourceID!): KAIROS intent \(state.intent), status \(state.status), incoming text \(state.hasIncomingText ? "available" : "unavailable"), source date \(state.lastMessageAt). Retrieved \(cache.kairosContext?.inboxFetchedAt ?? cache.kairosContext?.fetchedAt ?? "unknown"). Closed, older or mismatched records stay historical."
             }
-            return DiscoveryAttention(business: business, fit: fit, fitReason: reason, enquiries: linked, recentOpenEnquiries: recent,
+            return DiscoveryAttention(business: business, fit: fit, fitReason: reason, fitIsAutomatic: currentReview == nil,
+                                      enquiries: linked, recentOpenEnquiries: recent,
                                       latestRecentAt: recent.compactMap { dates[$0.sourceID!]?.flatMap({ $0 }) }.max(), interestReasons: reasons)
         }.sorted {
             if ($0.fit == .outside) != ($1.fit == .outside) { return $0.fit != .outside }

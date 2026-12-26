@@ -95,7 +95,7 @@ struct DiscoveryView: View {
             DisclosureGroup("Research websites from a search or agent") {
                 Text("One per line, up to 10: Business name | https://business.example. ControlWard checks contacts and AI use; input claims are not treated as verified evidence.")
                     .font(.caption).foregroundStyle(.secondary)
-                TextEditor(text: $websiteQueue).font(.body.monospaced()).frame(height: 65).disabled(searching)
+                TextEditor(text: $websiteQueue).font(.body.monospaced()).frame(minHeight: 120, idealHeight: 180).disabled(searching)
                     .accessibilityLabel("Website research queue")
                 Button("Research queued websites") { startSearch(queued: true) }
                     .disabled(searching || cooldownActive || websiteQueue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -109,7 +109,7 @@ struct DiscoveryView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("Attention order: recent open enquiries, reviewed offer fit, then website-published contact routes. Outside-offer businesses come last. Unknown interest stays unknown; content metrics do not affect it.")
+            Text("Attention order: recent open enquiries, offer fit, then website-published contact routes. ControlWard marks a business as fitting when its own website states that it uses AI; your fit review replaces that. Outside-offer businesses come last. Unknown interest stays unknown; content metrics do not affect it.")
                 .font(.caption).foregroundStyle(.secondary)
             List(attention) { assessment in
                 let candidate = assessment.business.candidate
@@ -157,10 +157,11 @@ struct DiscoveryView: View {
                 }.padding(.vertical, 4)
             }
             .listStyle(.inset)
+            .frame(minHeight: 260)
             HStack { Spacer(); Text("© OpenStreetMap contributors · Open database license").font(.caption2).foregroundStyle(.secondary) }
         }
         .padding(22)
-        .frame(minWidth: 900, minHeight: 620)
+        .frame(minWidth: 900, minHeight: 760)
         .onDisappear { searchTask?.cancel(); deadlineTask?.cancel() }
         .sheet(item: $fitReview) { selection in
             DiscoveryFitReviewView(attention: selection.attention, review: selection.review, strategyRevision: selection.strategyRevision)

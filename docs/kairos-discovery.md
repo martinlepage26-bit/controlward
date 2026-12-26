@@ -30,8 +30,13 @@ research. CRM identities, contacts, sent history and unsent drafts are retained.
 
 Each business has three independent assessments:
 
-- **Fit:** an explained owner review against the audience and offer. A changed
-  KAIROS strategy invalidates the previous fit decision until reviewed again.
+- **Fit:** set automatically from AI use (Martin, 2026-12-26). A business fits
+  when its own website states that it uses AI, quoted with its page; complete
+  research without that statement is outside the offer; incomplete,
+  earlier-version or unverified research stays unknown. An explained owner
+  review replaces the automatic decision, and saving Fit unknown hands it back.
+  A changed KAIROS strategy invalidates the review, and the automatic decision
+  returns until the business is reviewed again.
 - **Interest:** confirmed, source-backed incoming enquiries. Open enquiries with
   recorded text, a matching source date within 30 days, and current lead
   classification in the inbox snapshot receive current attention. Ignored or
@@ -41,7 +46,7 @@ Each business has three independent assessments:
 - **Contactability:** contact routes supported by the checked business website.
   Publication does not establish deliverability or ownership of a personal inbox.
 
-Attention order favors recent open enquiries, then reviewed fit and supported
+Attention order favors recent open enquiries, then fit and supported
 contact routes; outside-offer businesses come last. There is no blended buyer
 score. Likes, impressions and content scores never change individual interest.
 
