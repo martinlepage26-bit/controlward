@@ -4,6 +4,11 @@ All notable changes to this application are documented in this file.
 
 ## Unreleased
 
+- Prospect search covers three more target segments, confirmed by Martin on 2026-12-26: recruitment and
+  staffing agencies (`office=employment_agency`), property and condominium managers
+  (`office=property_management`), and accounting and bookkeeping firms (`office=accountant`,
+  `office=tax_advisor`). They follow the clinic and trades rules: same-day site evidence, contacts from the
+  business's own site only. Config-only change (`icp.json`, `icp.confirmed.json`).
 - Market gaps can come from an Oracle Autonomous Database instead of Supabase (opt-in, draft): choose it in
   Integration Center, save the handler URL and a short-lived read bearer in Settings. Supabase stays the
   default; no Oracle service is configured. See `native-crm/oracle/README.md`.

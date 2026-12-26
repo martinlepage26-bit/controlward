@@ -244,6 +244,119 @@
         "tender",
         "loi25_notice_or_privacy_officer"
       ]
+    },
+    {
+      "id": "recruitment",
+      "label": "Recruitment and staffing agencies",
+      "priority": 1,
+      "trigger_rule": "same_day",
+      "osm_selectors": [
+        "office=employment_agency"
+      ],
+      "keywords": [
+        "recrutement",
+        "placement de personnel",
+        "agence de placement",
+        "dotation",
+        "recruitment",
+        "staffing"
+      ],
+      "allowed_contact_sources": [
+        "own_site",
+        "registraire_des_entreprises",
+        "professional_order_directory"
+      ],
+      "own_site_paths": [
+        "/",
+        "/equipe",
+        "/a-propos",
+        "/contact",
+        "/nous-joindre",
+        "/carrieres",
+        "/emplois",
+        "/politique-de-confidentialite"
+      ],
+      "triggers": [
+        "ai_governance_signal",
+        "ai_tool_on_own_site",
+        "job_posting",
+        "loi25_notice_or_privacy_officer"
+      ]
+    },
+    {
+      "id": "property_management",
+      "label": "Property and condominium managers",
+      "priority": 1,
+      "trigger_rule": "same_day",
+      "osm_selectors": [
+        "office=property_management"
+      ],
+      "keywords": [
+        "gestion immobilière",
+        "gestion locative",
+        "gestion de copropriétés",
+        "copropriété",
+        "property management",
+        "condo management"
+      ],
+      "allowed_contact_sources": [
+        "own_site",
+        "registraire_des_entreprises",
+        "professional_order_directory"
+      ],
+      "own_site_paths": [
+        "/",
+        "/equipe",
+        "/a-propos",
+        "/contact",
+        "/nous-joindre",
+        "/location",
+        "/politique-de-confidentialite"
+      ],
+      "triggers": [
+        "ai_governance_signal",
+        "ai_tool_on_own_site",
+        "job_posting",
+        "loi25_notice_or_privacy_officer"
+      ]
+    },
+    {
+      "id": "accounting",
+      "label": "Accounting and bookkeeping firms",
+      "priority": 1,
+      "trigger_rule": "same_day",
+      "osm_selectors": [
+        "office=accountant",
+        "office=tax_advisor"
+      ],
+      "keywords": [
+        "comptable",
+        "comptabilité",
+        "tenue de livres",
+        "fiscalité",
+        "accounting",
+        "bookkeeping"
+      ],
+      "allowed_contact_sources": [
+        "own_site",
+        "registraire_des_entreprises",
+        "professional_order_directory"
+      ],
+      "own_site_paths": [
+        "/",
+        "/equipe",
+        "/a-propos",
+        "/contact",
+        "/nous-joindre",
+        "/services",
+        "/politique-de-confidentialite"
+      ],
+      "triggers": [
+        "ai_governance_signal",
+        "ai_tool_on_own_site",
+        "job_posting",
+        "loi25_notice_or_privacy_officer"
+      ]
     }
   ],
   "trigger_rules": {
