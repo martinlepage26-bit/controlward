@@ -92,18 +92,22 @@ enum DiscoveryIntelligence {
         return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 
-    /// Martin Lepage, 26 Dec 2026: ControlWard decides offer fit itself, on AI use only. A business fits when its own
-    /// website states that it uses AI; complete research without that statement is outside the offer. Incomplete,
-    /// earlier-version or unverified research stays unknown. Interest and contactability keep their own evidence.
+    /// Martin Lepage, 26 Dec 2026: ControlWard decides offer fit itself, from AI signals on the business's own website
+    /// (`AISignals`): it says it uses AI, runs a chatbot or a chat platform with AI replies, names an AI-based tool,
+    /// covers AI in its privacy notice or job postings, offers an AI-based service or writes about AI. Any one fits;
+    /// complete research with none is outside the offer. Incomplete, earlier-version or unverified research stays
+    /// unknown. Interest and contactability keep their own evidence.
     static func automaticFit(_ business: DiscoveryBusiness) -> (fit: DiscoveryFit, reason: String) {
         guard let research = business.research, business.verifiedWebsite,
               research.researchVersion == QuickScanResearcher.version else {
             return (.unassessed, "Automatic: website research is incomplete, from an earlier version or not verified on the business website. Research it again.")
         }
-        if research.hasAIUseEvidence, let quote = research.aiUse.first {
-            return (.fits, "Automatic: the business's own website states that it uses AI: « \(quote.excerpt) » (\(quote.url)).")
+        let signals = research.verifiedAISignals
+        guard !signals.isEmpty else {
+            return (.outside, "Automatic: no AI signal on the \(research.record.snapshots.count) page(s) checked on the business's own website. Social-media pages are not read.")
         }
-        return (.outside, "Automatic: no statement of AI use on the \(research.record.snapshots.count) page(s) checked on the business's own website.")
+        let more = signals.count > 3 ? " And \(signals.count - 3) more." : ""
+        return (.fits, "Automatic: \(signals.count) AI signal(s) on the business's own website. " + signals.prefix(3).map { $0.summary + "." }.joined(separator: " ") + more)
     }
 
     static func attention(cache: WebsiteResearchCache, leads: [Lead], now: Date = .now) -> [DiscoveryAttention] {

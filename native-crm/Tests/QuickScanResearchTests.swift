@@ -203,6 +203,44 @@ enum QuickScanResearchTests {
                 try expect(result.contacts.allSatisfy { $0.isSupported(in: result.record) }, "contact fields backed by literal source")
                 if let draft { try expect(OutreachSendGate.check(draft, approval: nil, config: researcher.config, suppression: SuppressionList()) != nil, "send still needs approval") }
             }),
+            ("Chatbots, AI tools, privacy and job disclosures, AI services and AI writing become evidenced signals; look-alikes do not", {
+                let (researcher, inner, candidate) = try fixture("""
+                <h1>Clinique Exemple Nord</h1>
+                <p>Nos dossiers comptables passent par Dext.</p>
+                <p>Clavardez avec notre agent conversationnel en tout temps.</p>
+                <p>Nous offrons la post-édition de traduction automatique.</p>
+                <p>Lisez notre article sur l'intelligence artificielle en santé.</p>
+                <p>Claude Tremblay, notre copilote de projet, vous accompagne.</p>
+                <p>Notre adjointe virtuelle répond aux appels.</p>
+                <a href="/politique-de-confidentialite">Confidentialité</a><a href="/carrieres">Carrières</a>
+                <a href="https://portal.naborly.com/apply/123">Postuler</a>
+                <script src="https://www.chatbase.co/embed.min.js" defer></script>
+                <script>var s=document.createElement('script');s.src='https://embed.tawk.to/abc/default';// init.widget</script>
+                """)
+                inner.respond("https://www.clinique-exemple.test/politique-de-confidentialite", body: """
+                <p>Nous utilisons un traitement automatisé pour présélectionner les demandes de rendez-vous.</p>
+                <p>Si nous utilisons une décision fondée exclusivement sur un traitement automatisé, nous vous en informerons.</p>
+                <p>Nous ne prenons aucune décision automatisée concernant les patients.</p>
+                """)
+                inner.respond("https://www.clinique-exemple.test/carrieres", body: "<p>Vous maîtrisez ChatGPT et les outils d'IA.</p>")
+                let result = await researcher.research(candidate, segmentID: "clinic")
+                let signals = result.verifiedAISignals
+                let found = Set(signals.map { "\($0.kind.rawValue):\($0.detail)" })
+                for expected in ["chatbot:Chatbase", "chat_platform:tawk.to", "ai_tool:Naborly", "ai_tool:Dext", "chatbot:agent conversationnel",
+                                 "ai_service:post-édition", "ai_content:intelligence artificielle", "privacy_disclosure:traitement automatisé"] {
+                    try expect(found.contains(expected), "missing \(expected) in \(found.sorted())")
+                }
+                try expect(signals.contains { $0.kind == .jobRequirement && $0.evidence.url.hasSuffix("/carrieres") }, "AI skills in a job posting")
+                try expect(signals.filter { $0.kind == .privacyDisclosure }.count == 1, "conditional and negated privacy sentences are not disclosures")
+                try expect(!signals.contains { ["Claude", "copilote", "adjointe", "Si nous", "aucune", "init.widget"].contains(where: $0.evidence.excerpt.contains) }, "look-alikes became AI signals")
+                try expect(signals.allSatisfy { $0.isEvidenced(in: result.record.snapshots) } && signals.count == (result.aiSignals ?? []).count, "every signal rests on a stored page")
+                try expect(!inner.urls.contains { $0.contains("chatbase") || $0.contains("tawk") || $0.contains("naborly") }, "widget and tool sources are recorded, never fetched")
+                try expect(!result.hasAIUseEvidence && result.draft(config: researcher.config, suppression: SuppressionList(), now: researcher.clock.now) == nil,
+                           "signals other than an own AI-use sentence never make a quoted draft")
+                try expect(result.lines.contains { $0.hasPrefix("AI signal: AI chatbot: Chatbase") }, "signals reach the lead notes")
+                var stripped = result; stripped.record.snapshots = stripped.record.snapshots.map { var s = $0; s.embeds = nil; return s }
+                try expect(!stripped.verifiedAISignals.contains { $0.kind == .chatbot && $0.detail == "Chatbase" }, "a widget without a stored source counted")
+            }),
             ("Bilingual explicit first-party AI use is supported", {
                 for statement in ["We use AI to prepare internal documents", "Our team uses ChatGPT to prepare drafts", "Nous utilisons l’intelligence artificielle dans notre travail", "Notre équipe utilise Copilot pour préparer les documents", "Clinique Exemple Nord uses artificial intelligence for administration", "Nous utilisons ChatGPT sans transmettre de données"] {
                     let page = SiteExtractor.read(html: "<p>\(statement)</p>", url: URL(string: LeadKit.homePage)!, fetchedAt: LeadKit.now)

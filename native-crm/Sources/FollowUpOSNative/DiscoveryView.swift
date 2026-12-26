@@ -109,7 +109,7 @@ struct DiscoveryView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("Attention order: recent open enquiries, offer fit, then website-published contact routes. ControlWard marks a business as fitting when its own website states that it uses AI; your fit review replaces that. Outside-offer businesses come last. Unknown interest stays unknown; content metrics do not affect it.")
+            Text("Attention order: recent open enquiries, offer fit, then website-published contact routes. ControlWard marks a business as fitting when its own website shows an AI signal: it says it uses AI, runs a chatbot or a chat platform with AI replies, names an AI-based tool, covers AI in its privacy notice or job postings, offers an AI-based service or writes about AI. Your fit review replaces that. Outside-offer businesses come last. Unknown interest stays unknown; content metrics do not affect it.")
                 .font(.caption).foregroundStyle(.secondary)
             List(attention) { assessment in
                 let candidate = assessment.business.candidate
@@ -267,7 +267,8 @@ struct DiscoveryView: View {
                 try store.recordWebsiteResearch(candidate, result: result)
             }
             let evidenced = researchResults.values.filter(\.hasAIUseEvidence).count
-            progress = "\(results.count) listings; \(researchResults.count) websites checked; \(evidenced) with AI-use evidence. Contact sources and unknowns are shown below. Nothing sent."
+            let signalled = researchResults.values.filter { !$0.verifiedAISignals.isEmpty }.count
+            progress = "\(results.count) listings; \(researchResults.count) websites checked; \(signalled) with an AI signal, \(evidenced) stating AI use. Contact sources and unknowns are shown below. Nothing sent."
         }
         catch { self.error = error.localizedDescription }
     }

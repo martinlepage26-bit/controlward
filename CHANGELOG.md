@@ -4,9 +4,13 @@ All notable changes to this application are documented in this file.
 
 ## Unreleased
 
-- Find prospects decides offer fit itself, from AI use only: a business whose own website states that it uses
-  AI is marked Fits the offer, with the quote and page; complete research without that statement is Outside the
-  offer; incomplete or earlier-version research stays Fit unknown. Your fit review replaces the automatic
+- Find prospects decides offer fit itself, from AI signals on the business's own website: a sentence saying it
+  uses AI, an AI chatbot, a chat platform that offers AI replies, an AI-based tool, a privacy notice disclosing AI
+  or automated decisions, a job posting mentioning AI, an AI-based service, or its own writing about AI. Fits the
+  offer lists the signals with their source; complete research with none is Outside the offer; incomplete or
+  earlier-version research stays Fit unknown. Website research now also checks privacy, careers and blog pages
+  and records the widgets a page loads (never fetched); research version 6, so earlier results need a recheck.
+  Quick Scan drafts still quote only an own AI-use sentence. Your fit review replaces the automatic
   decision, and saving Fit unknown hands it back. The website queue box is taller, and results keep a usable
   height.
 - Prospect search covers three more target segments, confirmed by Martin on 2026-12-26: recruitment and

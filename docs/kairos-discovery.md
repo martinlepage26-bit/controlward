@@ -30,10 +30,21 @@ research. CRM identities, contacts, sent history and unsent drafts are retained.
 
 Each business has three independent assessments:
 
-- **Fit:** set automatically from AI use (Martin, 2026-12-26). A business fits
-  when its own website states that it uses AI, quoted with its page; complete
-  research without that statement is outside the offer; incomplete,
-  earlier-version or unverified research stays unknown. An explained owner
+- **Fit:** set automatically from AI signals (Martin, 2026-12-26). A business
+  fits when its own website shows any of: a sentence saying it uses AI; an AI
+  chatbot (Chatbase, Botpress, Voiceflow, Copilot Studio, Dialogflow and
+  others); a chat platform that offers AI replies (Intercom, Zendesk, Tidio,
+  tawk.to and others; whether the AI is on is unknown); an AI-based tool (Dext,
+  Naborly, AppFolio, Manatal, HireVue, DeepL and others); a privacy notice
+  disclosing AI or automated decisions; a job posting mentioning AI; an
+  AI-based service (machine-translation post-editing, a chatbot); or its own
+  writing about AI. Each signal keeps its sentence, link or widget source and
+  page; widget sources are recorded, never fetched. Negated sentences,
+  conditional privacy promises, first names such as Claude and "adjointe
+  virtuelle" do not count. Social-media pages are not read. Complete research
+  with no signal is outside the offer; incomplete, earlier-version or
+  unverified research stays unknown. Only a sentence saying the business uses
+  AI can be quoted in a Quick Scan draft. An explained owner
   review replaces the automatic decision, and saving Fit unknown hands it back.
   A changed KAIROS strategy invalidates the review, and the automatic decision
   returns until the business is reviewed again.

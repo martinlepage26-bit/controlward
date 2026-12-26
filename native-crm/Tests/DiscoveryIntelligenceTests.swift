@@ -163,11 +163,21 @@ import Foundation
         try check(automatic.fit == .fits && automatic.fitIsAutomatic && automatic.fitReason.contains(research.aiUse.first?.excerpt ?? "<no AI evidence>"),
                   "an own-site AI-use statement did not set an evidenced automatic fit")
         try check(automatic.recentOpenEnquiries.isEmpty && automatic.interestLabel.contains("unknown"), "AI use became buyer intent")
-        var withoutAI = research; withoutAI.aiUse = []
+        var withoutAI = research; withoutAI.aiUse = []; withoutAI.aiSignals = []
         var plain = WebsiteResearchCache(); plain.merge(candidate, result: withoutAI)
         let outside = DiscoveryIntelligence.attention(cache: plain, leads: [])[0]
-        try check(outside.fit == .outside && outside.fitIsAutomatic && outside.fitReason.contains("no statement of AI use"),
-                  "complete research without AI use was not outside the offer")
+        try check(outside.fit == .outside && outside.fitIsAutomatic && outside.fitReason.contains("no AI signal"),
+                  "complete research without an AI signal was not outside the offer")
+        let page = research.record.snapshots[0].url
+        var chatbotOnly = withoutAI
+        chatbotOnly.record.snapshots[0].embeds = ["https://www.chatbase.co/embed.min.js"]
+        chatbotOnly.aiSignals = [AISignal(kind: .chatbot, detail: "Chatbase", evidence: FactEvidence(url: page, excerpt: "https://www.chatbase.co/embed.min.js"))]
+        var signalled = WebsiteResearchCache(); signalled.merge(candidate, result: chatbotOnly)
+        let chatbot = DiscoveryIntelligence.attention(cache: signalled, leads: [])[0]
+        try check(chatbot.fit == .fits && chatbot.fitReason.contains("AI chatbot: Chatbase"), "an evidenced chatbot did not set the fit")
+        chatbotOnly.record.snapshots[0].embeds = nil
+        signalled = WebsiteResearchCache(); signalled.merge(candidate, result: chatbotOnly)
+        try check(DiscoveryIntelligence.attention(cache: signalled, leads: [])[0].fit == .outside, "a signal without a stored source set the fit")
         for state in ["incomplete", "earlier version", "unresearched"] {
             var partial = research
             if state == "incomplete" { partial.complete = false }
