@@ -14,6 +14,12 @@ enum SmokeTestFailure: Error, CustomStringConvertible {
 @MainActor
 struct NativeSmokeTests {
     static func main() async throws {
+        if CommandLine.arguments.dropFirst() == ["--gaps"] {
+            guard await GapAnalysisTests.run(), await OracleGapTests.run() else { throw SmokeTestFailure.failed("GAP tests failed") }
+            try await CredentialAccessTests.gapsChangedConnection()
+            print("PASS  Changed GAP connection cancels the in-flight Supabase read")
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--agent-research"] {
             guard await AgentResearchTests.run() else { throw SmokeTestFailure.failed("Agent research tests failed") }
             return
@@ -73,6 +79,7 @@ struct NativeSmokeTests {
         let integrationPassed = await IntegrationTests.run()
         let leadInboxPassed = await LeadInboxTests.run()
         let gapsPassed = await GapAnalysisTests.run()
+        guard await OracleGapTests.run() else { throw SmokeTestFailure.failed("Oracle GAP tests failed") }
         let kairosPassed = await KairosTests.run()
         let mailPassed = await MailIntakeTests.run()
         let mailboxPassed = await MailboxTests.run()
@@ -92,6 +99,7 @@ struct NativeSmokeTests {
         let csvPassed = CSVImportTests.run()
         guard LeadGenFileTests.run() else { throw SmokeTestFailure.failed("LeadGen file import tests failed") }
         guard await ReminderTests.run() else { throw SmokeTestFailure.failed("Reminder tests failed") }
+        guard LocalAssistantTests.run() else { throw SmokeTestFailure.failed("LocalAssistant tests failed") }
         let crmWorkflowPassed = await CRMWorkflowTests.run()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("followupos-tests-\(UUID().uuidString)", isDirectory: true)

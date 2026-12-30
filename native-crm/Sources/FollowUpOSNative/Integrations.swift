@@ -253,6 +253,29 @@ protocol HTTPTransport: Sendable {
 
 /// Ephemeral session: no cookies, no URL cache, so no response bodies (PII) land on disk.
 struct URLSessionTransport: HTTPTransport {
+    /// The bearer session has no ambient credentials and declines redirects and login challenges.
+    private final class BearerDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge)
+            async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust
+                ? (.performDefaultHandling, nil) : (.cancelAuthenticationChallenge, nil)
+        }
+    }
+
+    var bearerOnly = false
+    private static let bearerSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 20
+        return URLSession(configuration: configuration, delegate: BearerDelegate(), delegateQueue: nil)
+    }()
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -262,7 +285,8 @@ struct URLSessionTransport: HTTPTransport {
     }()
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
-        let (data, response) = try await Self.session.data(for: request)
+        let session = bearerOnly ? Self.bearerSession : Self.session
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw IntegrationError.unexpected("response was not HTTP") }
         var headers: [String: String] = [:]
         for (key, value) in http.allHeaderFields { headers[String(describing: key).lowercased()] = String(describing: value) }
@@ -1031,7 +1055,12 @@ enum TwentyMapper {
     }
 }
 
-// MARK: - Gap analysis (Supabase)
+// MARK: - Gap analysis
+
+protocol GapReader: Sendable {
+    func verify(requireCurrent: @Sendable () async throws -> Void) async throws
+    func activeClusters(requireCurrent: @Sendable () async throws -> Void) async throws -> [GapCluster]
+}
 
 /// Scores for one gap cluster, each 0...1.
 struct GapScores: Decodable, Equatable, Sendable {
@@ -1060,7 +1089,9 @@ struct GapCluster: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, marketKey = "market_key", category, label = "cluster_label", summary, scores = "gap_scores"
     }
+}
 
+extension GapCluster {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if let text = try? container.decode(String.self, forKey: .id) { id = text }
@@ -1076,7 +1107,7 @@ struct GapCluster: Decodable, Sendable {
 
 /// Read-only client for the gap analysis Supabase project: GET /rest/v1/gap_clusters.
 /// Sends the key as both `apikey` and Bearer, as PostgREST expects. Never writes.
-struct GapClient: Sendable {
+struct GapClient: GapReader {
     static let pageSize = 500
     static let maxPages = 200
     let baseURL: URL
@@ -1111,8 +1142,10 @@ struct GapClient: Sendable {
         catch { throw IntegrationError.transport(error.localizedDescription) }
     }
 
-    func verify() async throws {
+    func verify(requireCurrent: @Sendable () async throws -> Void = {}) async throws {
+        try await requireCurrent()
         let response = try await get([URLQueryItem(name: "select", value: "id"), URLQueryItem(name: "limit", value: "1")])
+        try await requireCurrent()
         guard response.status == 200 else { throw IntegrationError.from(response, context: "Gap analysis key check") }
     }
 

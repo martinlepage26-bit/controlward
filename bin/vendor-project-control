@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Copy only the reviewed dashboard and its two tracked assets; never private state."""
+"""Copy only the reviewed dashboard and its tracked assets; never private state."""
 import argparse
 import hashlib
+import html
+import re
 import json
 from pathlib import Path
 import shutil
@@ -9,7 +11,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "native-crm/Sources/FollowUpOSNative/Resources/ProjectControl"
-FILES = ("project-control.html", "assets/emerauld.png", "assets/space-souls.jpg")
+FILES = ('project-control.html', 'assets/emerauld.png', 'assets/space-souls.jpg', 'assets/egyptian-eye.png', 'graph-ui/app.js', 'graph-ui/assets/cormorant-garamond-400.ttf', 'graph-ui/assets/cormorant-garamond-500.ttf', 'graph-ui/assets/dm-sans-400.ttf', 'graph-ui/assets/dm-sans-500.ttf', 'graph-ui/assets/egyptian-eye-blue-v1.webp', 'graph-ui/assets/egyptian-eye-balanced-v2.webp', 'graph-ui/assets/eye-mark.svg', 'graph-ui/assets/jetbrains-mono-400.ttf', 'graph-ui/fonts.css', 'graph-ui/index.html', 'graph-ui/style.css', 'graph-ui/upstream.json')
 parser = argparse.ArgumentParser()
 parser.add_argument("source", nargs="?", type=Path)
 parser.add_argument("--check", action="store_true")
@@ -27,7 +29,9 @@ else:
     def git(*values):
         return subprocess.check_output(["git", "-C", str(args.source), *values], text=True).strip()
     assert not git("status", "--porcelain", "--", *FILES), "Commit dashboard changes before vendoring"
-    manifest = {"repository": "martinlepage26-bit/project-control", "commit": git("rev-parse", "HEAD"), "files": {}}
+    display_name = html.unescape(re.search(r"<title>(.*?)</title>", (args.source / "project-control.html").read_text(), re.S).group(1)).strip()
+    assert 0 < len(display_name) <= 80, "Invalid display name"
+    manifest = {"display_name": display_name, "repository": "martinlepage26-bit/project-control", "commit": git("rev-parse", "HEAD"), "files": {}}
     for name in FILES:
         git("ls-files", "--error-unmatch", name)
         target = DEST / name

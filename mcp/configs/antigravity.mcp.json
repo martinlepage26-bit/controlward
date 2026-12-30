@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "controlward": {
+      "command": "node",
+      "args": ["/Users/pharos_ai/Developer/controlward/mcp/dist/src/servers/controlward/index.js"],
+      "env": {
+        "CONTROLWARD_API_URL": "https://pharos-contextward-api.ml-c38.workers.dev"
+      }
+    },
+    "project-control": {
+      "command": "node",
+      "args": ["/Users/pharos_ai/Developer/controlward/mcp/dist/src/servers/project-control/index.js"],
+      "env": {
+        "PROJECT_CONTROL_URL": "https://project-control.ml-c38.workers.dev"
+      }
+    },
+    "emerauld": {
+      "command": "node",
+      "args": ["/Users/pharos_ai/Developer/controlward/mcp/dist/src/servers/emerauld/index.js"],
+      "env": {
+        "EMERAULD_VAULT_PATH": "/Users/pharos_ai/Documents/EMERAULD",
+        "EMERAULD_AGENT_ID": "antigravity"
+      }
+    }
+  }
+}

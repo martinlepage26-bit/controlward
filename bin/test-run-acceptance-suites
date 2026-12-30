@@ -1,0 +1,35 @@
+#!/bin/bash
+# Checks bin/run-acceptance-suites with stand-in suites: the verdict line,
+# the suite table, the exit code, and that a test run never seals.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RUNNER="${ROOT}/bin/run-acceptance-suites"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/cw-runner-test.XXXXXX")"; trap 'rm -rf "${tmp}"' EXIT
+passed=0; total=0
+
+check() { # name, condition result
+  total=$((total + 1))
+  if [[ "$2" == 0 ]]; then passed=$((passed + 1)); else echo "FAIL $1"; fi
+}
+
+# Every suite passes.
+CW_SUITES=$'one|true\ntwo|echo hello' CW_SUITES_OUT="${tmp}/pass" TABULARIUM=/nonexistent "${RUNNER}" >"${tmp}/pass.log" 2>&1
+check "all-pass run exits 0" $?
+[[ "$(head -1 "${tmp}/pass/check.md")" == pass ]]; check "all-pass verdict is pass" $?
+grep -q '^| one | `true` | 0 |' "${tmp}/pass/suites.md"; check "suite table lists each suite and its exit code" $?
+grep -q 'hello' "${tmp}/pass/suites.md"; check "log tail is recorded" $?
+! grep -q 'not sealed\|sealed stages' "${tmp}/pass.log"; check "test run does not try to seal" $?
+
+# One suite fails; later suites still run.
+CW_SUITES=$'good|true\nbad|exit 3\nlate|true' CW_SUITES_OUT="${tmp}/fail" TABULARIUM=/nonexistent "${RUNNER}" >"${tmp}/fail.log" 2>&1
+code=$?
+[[ ${code} -ne 0 ]]; check "failing run exits non-zero" $?
+[[ "$(head -1 "${tmp}/fail/check.md")" == "fail: bad" ]]; check "fail verdict names only the failed suite" $?
+grep -q '^| bad | `exit 3` | 3 |' "${tmp}/fail/suites.md"; check "failed exit code is recorded" $?
+grep -q '^| late | `true` | 0 |' "${tmp}/fail/suites.md"; check "suites after a failure still run" $?
+
+# Source line is the real commit.
+grep -q "$(git -C "${ROOT}" rev-parse HEAD)" "${tmp}/pass/suites.md"; check "record names the source commit" $?
+
+echo "Runner tests: ${passed}/${total} passed"
+[[ ${passed} -eq ${total} ]]

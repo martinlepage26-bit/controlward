@@ -4,7 +4,7 @@ Later Mac work and newly reproduced defects are tracked in [fulfillment progress
 The Linux-only results below remain the record of the cloud session; they do not override later Mac evidence.
 
 This document replaces the status claims in the 2026-10-14 reports (`FINAL-STATUS.md`, `GAP-AUDIT-20261014.md`,
-`docs/product-promises-gap-20261014.md`). Those files are kept as history. Several of their gaps are now closed in
+`docs/product-promises-gap-20261014.md`). Those files are kept as history (the first two in `_archive/2026-10-14-contextward-remediation/` since 2026-12-25). Several of their gaps are now closed in
 code: Auto-Pilot is a Settings toggle that defaults to off, task and contact editors have relationship pickers,
 task reminders are scheduled when a task is added or saved and again at launch, and PHAROS push requires a preview
 fingerprint. Those claims were checked by reading the code only and have not been re-tested here.

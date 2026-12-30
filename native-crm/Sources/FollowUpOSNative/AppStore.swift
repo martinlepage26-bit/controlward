@@ -57,6 +57,8 @@ final class AppStore: ObservableObject {
     let isReviewMode: Bool
     let secrets: SecretStore
     let transport: HTTPTransport
+    private let oracleGapSecrets: any SecretStore
+    private let oracleGapTransport: any HTTPTransport
     let resendTransport: any HTTPTransport
     var twentyPacing: Duration = .milliseconds(700)
     var twentyMaxBackoffSeconds: Double = 30
@@ -69,7 +71,8 @@ final class AppStore: ObservableObject {
     /// CSV-8: the bytes (SHA-256) of each file imported this session and when, so the same file is never imported twice.
     private var importedCSVFiles: [String: Date] = [:]
 
-    init(storageURL: URL = StorageLocation.workspaceFile, secrets: SecretStore? = nil, transport: HTTPTransport = URLSessionTransport(), reminderCenter: (any ReminderSchedulingCenter)? = nil, reviewMode: Bool = StorageLocation.isReview, researchRoot: URL? = nil, resendTransport: any HTTPTransport = ResendHTTPTransport(), resendConfig: ICPConfig? = nil, credentialWaitLimit: Duration = .seconds(30)) {
+    init(storageURL: URL = StorageLocation.workspaceFile, secrets: SecretStore? = nil, transport: HTTPTransport = URLSessionTransport(), reminderCenter: (any ReminderSchedulingCenter)? = nil, reviewMode: Bool = StorageLocation.isReview, researchRoot: URL? = nil, resendTransport: any HTTPTransport = ResendHTTPTransport(), resendConfig: ICPConfig? = nil, credentialWaitLimit: Duration = .seconds(30),
+         oracleGapSecrets: (any SecretStore)? = nil, oracleGapTransport: any HTTPTransport = URLSessionTransport(bearerOnly: true)) {
         self.credentialWaitLimit = credentialWaitLimit
         self.storageURL = storageURL
         self.researchRoot = researchRoot ?? (storageURL.standardizedFileURL == StorageLocation.workspaceFile.standardizedFileURL
@@ -84,15 +87,19 @@ final class AppStore: ObservableObject {
         let selectedSecrets: SecretStore
         if reviewMode {
             selectedSecrets = InMemorySecretStore()
+            self.oracleGapSecrets = InMemorySecretStore()
         } else {
 #if CONTEXTWARD_ACCEPTANCE
-        selectedSecrets = secrets ?? InMemorySecretStore()
+            selectedSecrets = secrets ?? InMemorySecretStore()
+            self.oracleGapSecrets = oracleGapSecrets ?? InMemorySecretStore()
 #else
-        selectedSecrets = secrets ?? KeychainSecretStore()
+            selectedSecrets = secrets ?? KeychainSecretStore()
+            self.oracleGapSecrets = oracleGapSecrets ?? KeychainSecretStore(servicePrefix: "com.pharos.contextward.oracle")
 #endif
         }
         self.secrets = selectedSecrets
         self.transport = reviewMode ? IsolatedMailTransport() : transport
+        self.oracleGapTransport = reviewMode ? IsolatedMailTransport() : oracleGapTransport
         self.resendTransport = reviewMode ? IsolatedMailTransport() : resendTransport
         self.resendConfig = resendConfig ?? ResendPolicy.bundledConfig()
         if reviewMode { self.reminderStatus = "Review workspace: macOS notifications are not scheduled." }
@@ -101,7 +108,7 @@ final class AppStore: ObservableObject {
         self.recoveryState = loaded.recovery
         refreshResendRecipientDecision()
         for target in SyncTarget.keyed {
-            applyCredentialAvailability(selectedSecrets.cachedAvailability(target) ?? .checking, for: target)
+            applyCredentialAvailability(secretStore(for: target).cachedAvailability(target) ?? .checking, for: target)
         }
         if FileManager.default.fileExists(atPath: storageURL.path) {
             try? SecureFiles.ensurePrivateDirectory(storageURL.deletingLastPathComponent())
@@ -249,28 +256,57 @@ final class AppStore: ObservableObject {
     var activity: [ActivityEvent] { workspace.activity }
     var syncJobs: [SyncJob] { workspace.syncJobs }
     var exposureFindings: [ExposureFinding] { workspace.exposureFindings }
+    private func endpointKey(for target: SyncTarget) -> String {
+        target == .gaps && workspace.gapProvider == .oracle ? "oracleGaps" : target.rawValue
+    }
+
     func endpoint(for target: SyncTarget) -> String {
-        workspace.connectorEndpoints[target.rawValue] ?? (target == .kairos ? KairosClient.defaultEndpoint : "")
+        workspace.connectorEndpoints[endpointKey(for: target)] ?? (target == .kairos ? KairosClient.defaultEndpoint : "")
+    }
+
+    private func secretStore(for target: SyncTarget) -> any SecretStore {
+        target == .gaps && workspace.gapProvider == .oracle ? oracleGapSecrets : secrets
+    }
+
+    func setGapProvider(_ provider: GapProvider) {
+        guard provider != workspace.gapProvider else { return }
+        guard saveChange({ next in
+            next.gapProvider = provider
+            next.connectorHealth.removeValue(forKey: SyncTarget.gaps.rawValue)
+            return "Market gap source set to \(provider.label)."
+        }) else { return }
+        refreshGapCredentials()
+    }
+
+    private func refreshGapCredentials() {
+        readImportJobs[.gaps] = nil
+        applyCredentialAvailability(secretStore(for: .gaps).cachedAvailability(.gaps) ?? .checking, for: .gaps)
+        invalidateConnector(.gaps)
     }
 
     /// Saves an endpoint without its secret parts. `user:pass@` and token-like
     /// query items are removed before anything is persisted.
     func setEndpoint(_ endpoint: String, for target: SyncTarget) {
         let value = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = endpointKey(for: target)
         if value.isEmpty {
-            workspace.connectorEndpoints.removeValue(forKey: target.rawValue)
+            workspace.connectorEndpoints.removeValue(forKey: key)
             invalidateConnector(target)
             persist(message: target == .kairos
                 ? "Kairos endpoint reset to its default URL."
                 : "\(target.label) endpoint cleared.")
             return
         }
+        if target == .gaps, workspace.gapProvider == .oracle, (try? OracleGapCredential.handlerURL(value)) == nil {
+            showNotice(OracleGapError.endpoint.localizedDescription)
+            return
+        }
         guard let result = EndpointPolicy.sanitize(value) else {
             showNotice("\(target.label) endpoint must be an http or https URL. Nothing was saved.")
             return
         }
-        if workspace.connectorEndpoints[target.rawValue] != result.url { invalidateConnector(target) }
-        workspace.connectorEndpoints[target.rawValue] = result.url
+        if workspace.connectorEndpoints[key] != result.url { invalidateConnector(target) }
+        workspace.connectorEndpoints[key] = result.url
         persist(message: result.removedSecrets
             ? "\(target.label) endpoint saved without its credentials. Keep secrets in the adapter, not in the URL."
             : "\(target.label) endpoint saved.")
@@ -320,7 +356,7 @@ final class AppStore: ObservableObject {
 
     private func startCredentialProbe(_ target: SyncTarget) {
         cancelCredentialProbe(target)
-        let reader = secrets, revision = credentialConfigurationRevisions[target], id = UUID(), limit = credentialWaitLimit
+        let reader = secretStore(for: target), revision = credentialConfigurationRevisions[target], id = UUID(), limit = credentialWaitLimit
         credentialProbeIDs[target] = id
         applyCredentialAvailability(.checking, for: target)
         credentialProbeTasks[target] = Task { [weak self] in
@@ -353,7 +389,9 @@ final class AppStore: ObservableObject {
         let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { showNotice("\(target.label) key is empty. Nothing was saved."); return }
         do {
-            try secrets.write(value, for: target)
+            let stored = target == .gaps && workspace.gapProvider == .oracle
+                ? try OracleGapCredential.keychainValue(endpoint: endpoint(for: target), bearer: value) : value
+            try secretStore(for: target).write(stored, for: target)
             applyCredentialAvailability(.available, for: target)
             invalidateConnector(target)
             workspace.activity.insert(ActivityEvent(kind: "credential", message: "Saved the \(target.label) API key to the Keychain."), at: 0)
@@ -365,7 +403,7 @@ final class AppStore: ObservableObject {
 
     func removeAPIKey(for target: SyncTarget) {
         do {
-            try secrets.delete(target)
+            try secretStore(for: target).delete(target)
             applyCredentialAvailability(.missing, for: target)
             invalidateConnector(target)
             workspace.activity.insert(ActivityEvent(kind: "credential", message: "Removed the \(target.label) API key from the Keychain."), at: 0)
@@ -421,7 +459,7 @@ final class AppStore: ObservableObject {
 
     private func apiKey(for target: SyncTarget, userInitiated: Bool = true) async throws -> String {
         cancelCredentialProbe(target)
-        let reader = secrets, configuration = credentialConfigurationRevisions[target], readID = UUID()
+        let reader = secretStore(for: target), configuration = credentialConfigurationRevisions[target], readID = UUID()
         credentialReadRevisions[target] = readID
         do {
             let value = try await CredentialIO.read(timeout: credentialWaitLimit) {
@@ -456,11 +494,22 @@ final class AppStore: ObservableObject {
         return try PharosClient(endpoint: url, apiKey: key, transport: transport)
     }
 
-    private func gapClient() async throws -> GapClient {
-        let url = endpoint(for: .gaps), revision = credentialConfigurationRevisions[.gaps]
+    private func gapConnectionCheck(_ context: ConnectorRequestContext) -> @Sendable () async throws -> Void {
+        { [weak self] in
+            guard let self else { throw CredentialLookupError.superseded }
+            try await self.requireCurrentConnection(.gaps, context)
+        }
+    }
+
+    private func gapClient(_ context: ConnectorRequestContext) async throws -> any GapReader {
+        let url = endpoint(for: .gaps)
+        if workspace.gapProvider == .oracle { _ = try OracleGapCredential.handlerURL(url) }
         let key = try await apiKey(for: .gaps)
-        guard credentialConfigurationRevisions[.gaps] == revision else { throw CredentialLookupError.superseded }
-        return try GapClient(endpoint: url, apiKey: key, transport: transport)
+        try requireCurrentConnection(.gaps, context)
+        switch workspace.gapProvider {
+        case .supabase: return try GapClient(endpoint: url, apiKey: key, transport: transport)
+        case .oracle: return try OracleGapClient(endpoint: url, storedCredential: key, transport: oracleGapTransport)
+        }
     }
 
     private func twentyClient() async throws -> TwentyClient {
@@ -491,13 +540,16 @@ final class AppStore: ObservableObject {
         guard SyncTarget.keyed.contains(target) else { await probeEndpoint(target); return false }
         guard !busyTargets.contains(target) else { return false }
         let configuration = credentialConfigurationRevisions[target]
+        let context = requestContext(target)
         busyTargets.insert(target); defer { busyTargets.remove(target) }
         do {
             switch target {
             case .pharos: try await pharosClient().verify()
             case .twenty: try await twentyClient().verify()
             case .leadgen: break
-            case .gaps: try await gapClient().verify()
+            case .gaps:
+                try await gapClient(context).verify(requireCurrent: gapConnectionCheck(context))
+                try requireCurrentConnection(.gaps, context)
             case .kairos: try await kairosClient().verify()
             case .resend:
                 showNotice("Resend uses a sending-only key. Review and confirm a message to check acceptance; saving a key does not verify sending.")
@@ -510,6 +562,7 @@ final class AppStore: ObservableObject {
             return true
         } catch {
             guard credentialConfigurationRevisions[target] == configuration,
+                  target != .gaps || (connectionIsCurrent(.gaps, context) && !Task.isCancelled && !(error is CancellationError)),
                   (error as? CredentialLookupError) != .superseded else { return false }
             let reason = message(for: error)
             recordHealth(target, ok: false, detail: reason)
@@ -1147,7 +1200,7 @@ final class AppStore: ObservableObject {
     /// action are kept. Read-only: nothing is written to the gap analysis project.
     @discardableResult
     func importGaps() async -> SyncJob {
-        var job = SyncJob(target: .gaps, status: "sending", snapshotSchema: "gap_clusters")
+        var job = SyncJob(target: .gaps, status: "sending", snapshotSchema: workspace.gapProvider.snapshotSchema)
         guard case .ready = recoveryState else {
             job.status = "failed"; job.error = "Workspace recovery is blocked; no market gaps were imported."
             readImportJobs[.gaps] = job
@@ -1162,12 +1215,8 @@ final class AppStore: ObservableObject {
         let context = requestContext(.gaps)
         var created = 0, updated = 0, unchanged = 0, retired = 0
         do {
-            let client = try await gapClient()
-            try requireCurrentConnection(.gaps, context)
-            let clusters = try await client.activeClusters { [weak self] in
-                guard let self else { throw CredentialLookupError.superseded }
-                try await self.requireCurrentConnection(.gaps, context)
-            }
+            let client = try await gapClient(context)
+            let clusters = try await client.activeClusters(requireCurrent: gapConnectionCheck(context))
             try requireCurrentConnection(.gaps, context)
             try commitWorkspace { next in
                 for cluster in clusters {
@@ -1184,13 +1233,14 @@ final class AppStore: ObservableObject {
                 next.syncJobs.insert(job, at: 0)
                 next.connectorHealth[SyncTarget.gaps.rawValue] = ConnectorHealth(ok: true, detail: "Last import \(Date.now.formatted(date: .abbreviated, time: .shortened)): \(job.detail ?? "")")
                 next.activity.insert(ActivityEvent(kind: "gap_import", message: "Imported market gaps: \(job.detail ?? "")", sourceID: job.id), at: 0)
+                try Task.checkCancellation()
             }
             saveFailure = nil
             readImportJobs[.gaps] = job
             showNotice("Market gaps: \(job.detail ?? "")")
             logSync("gap import ok created=\(created) updated=\(updated) unchanged=\(unchanged) retired=\(retired)")
         } catch {
-            guard connectionIsCurrent(.gaps, context), !Task.isCancelled,
+            guard connectionIsCurrent(.gaps, context), !Task.isCancelled, !(error is CancellationError),
                   (error as? CredentialLookupError) != .superseded else { return stoppedReadJob(job) }
             logSync("gap import failed", error: true)
             return failedReadOnlyImport(job, error: error)
@@ -1221,7 +1271,10 @@ final class AppStore: ObservableObject {
     }
 
     func latestSyncJob(for target: SyncTarget) -> SyncJob? {
-        readImportJobs[target] ?? syncJobs.first { $0.target == target && $0.status != "queued" && $0.status != "staged" }
+        readImportJobs[target] ?? syncJobs.first {
+            $0.target == target && $0.status != "queued" && $0.status != "staged" &&
+                (target != .gaps || $0.snapshotSchema == workspace.gapProvider.snapshotSchema)
+        }
     }
 
     private static func applyGap(_ cluster: GapCluster, to workspace: inout PersistentWorkspace) -> LeadPullCounts.Outcome {
@@ -1758,6 +1811,7 @@ final class AppStore: ObservableObject {
             $0.restoredSuppressionEntries = retained.restoredSuppressionEntries
             $0.consumedResearchRecovery = consumed
         }
+        if retained.gapProvider != workspace.gapProvider { refreshGapCredentials() }
         showNotice("Workspace reset. Backup saved as \(backup.lastPathComponent).")
         return backup
     }
@@ -1769,8 +1823,10 @@ final class AppStore: ObservableObject {
         }
         let outcome = try WorkspaceMigration.migrateLegacy(from: legacy, to: storageURL)
         let loaded = Self.load(from: storageURL)
+        let previousGapProvider = workspace.gapProvider
         workspace = loaded.workspace
         recoveryState = loaded.recovery
+        if previousGapProvider != workspace.gapProvider { refreshGapCredentials() }
         scrubStoredEndpointSecrets()
         if case .ready = recoveryState { queueReminderReconciliation() }
         showNotice(outcome.legacyRestricted

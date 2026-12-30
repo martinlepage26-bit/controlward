@@ -107,9 +107,10 @@ struct SettingsView: View {
                     Text(store.isReviewMode ? "Account connections are off in this review workspace. Keys cannot be saved here." : "Keys are stored in the macOS login Keychain, never in workspace data or exports. They are write-only here: paste to save or replace.")
                         .font(.callout).foregroundStyle(.secondary)
                     ForEach(SyncTarget.keyed) { target in
+                        let isOracle = target == .gaps && store.workspace.gapProvider == .oracle
                         HStack {
-                            Text(target.label).frame(width: 130, alignment: .leading)
-                            SecureField(store.hasKey(target) ? "Paste a new key to replace" : "Paste API key", text: keyBinding(target))
+                            Text(isOracle ? "Oracle GAP bearer" : target.label).frame(width: 130, alignment: .leading)
+                            SecureField(isOracle ? "Short-lived GAP read bearer" : (store.hasKey(target) ? "Paste a new key to replace" : "Paste API key"), text: keyBinding(target))
                                 .textFieldStyle(.roundedBorder)
                             Button(store.hasKey(target) ? "Replace" : "Save") {
                                 store.setAPIKey(keyDrafts[target] ?? "", for: target)
@@ -162,6 +163,8 @@ struct SettingsView: View {
             .padding(28)
         }
         .navigationTitle("Settings")
+        .onChange(of: store.workspace.gapProvider) { keyDrafts[.gaps] = nil }
+        .onChange(of: store.endpoint(for: .gaps)) { keyDrafts[.gaps] = nil }
         .onAppear {
             store.refreshResendRecipientDecision()
             name = store.business.name

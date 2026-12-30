@@ -80,6 +80,8 @@ struct SiteSnapshot: Codable, Equatable, Sendable {
     var text: String
     /// Links seen on the page (optional so older stores still decode). Evidence for a booking URL may be a link.
     var links: [String]? = nil
+    /// Off-site script and iframe sources the page loaded (optional so older stores still decode).
+    var embeds: [String]? = nil
     var host: String { URL(string: url)?.host?.lowercased() ?? "" }
 }
 

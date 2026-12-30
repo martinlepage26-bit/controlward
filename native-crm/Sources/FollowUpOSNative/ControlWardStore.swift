@@ -264,6 +264,7 @@ extension AppStore {
             next.consumedResearchRecovery = consumed
             next.restoredSuppressionEntries = exclusions
             next.connectorEndpoints = endpoints
+            next.gapProvider = current.gapProvider
             next.connectorHealth = [:]; next.syncJobs = []
             // Retain only current-destination identities for records that still exist.
             // Never trust a backup to supply another account's remote record IDs.

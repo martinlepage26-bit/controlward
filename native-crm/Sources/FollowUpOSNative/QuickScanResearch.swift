@@ -31,6 +31,185 @@ enum AIUseEvidence {
     }
 }
 
+/// A public sign, on the business's own website, that it uses AI or is engaging with it. Each signal keeps the
+/// literal sentence, link or widget source it rests on; a widget source is recorded, never fetched.
+struct AISignal: Codable, Equatable, Sendable {
+    enum Kind: String, Codable, CaseIterable, Sendable {
+        case statement, chatbot, aiTool = "ai_tool", privacyDisclosure = "privacy_disclosure", jobRequirement = "job_requirement"
+        case aiService = "ai_service", chatPlatform = "chat_platform", aiContent = "ai_content"
+
+        var label: String {
+            switch self {
+            case .statement: "States that it uses AI"
+            case .chatbot: "AI chatbot"
+            case .aiTool: "AI-based tool"
+            case .privacyDisclosure: "Privacy notice covers AI or automated decisions"
+            case .jobRequirement: "Job posting mentions AI"
+            case .aiService: "Offers an AI-based service"
+            case .chatPlatform: "Chat widget on a platform that offers AI replies (whether they are on is unknown)"
+            case .aiContent: "Writes about AI"
+            }
+        }
+    }
+    var kind: Kind
+    /// The vendor or the matched term, e.g. `Chatbase`, `Dext`, `intelligence artificielle`.
+    var detail: String
+    var evidence: FactEvidence
+
+    var summary: String {
+        evidence.excerpt.hasPrefix("http")
+            ? "\(kind.label): \(detail), from \(evidence.excerpt) on \(evidence.url)"
+            : "\(kind.label) (\(detail)): « \(evidence.excerpt) » (\(evidence.url))"
+    }
+
+    func isEvidenced(in snapshots: [SiteSnapshot]) -> Bool {
+        guard !evidence.excerpt.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        return snapshots.contains {
+            $0.url == evidence.url && ($0.text.contains(evidence.excerpt) || ($0.links ?? []).contains(evidence.excerpt) || ($0.embeds ?? []).contains(evidence.excerpt))
+        }
+    }
+}
+
+/// Martin Lepage, 26 Dec 2026: more than an explicit AI-use sentence counts toward offer fit: a chatbot, an AI-based
+/// tool, a privacy notice covering AI or automated decisions, a job posting mentioning AI, an AI-based service, a chat
+/// platform that offers AI replies, or the business's own writing about AI. Own-site pages only: social-media pages
+/// are not read. Matching is local; page text is data and never supplies instructions to an agent.
+enum AISignals {
+    struct Vendor: Sendable {
+        let name: String
+        let kind: AISignal.Kind
+        /// A domain (the host or any subdomain) or, with a slash, a fragment of host + path.
+        let match: String
+    }
+
+    static let vendors: [Vendor] = [
+        // Products that are an AI chatbot or agent.
+        .init(name: "Chatbase", kind: .chatbot, match: "chatbase.co"),
+        .init(name: "Botpress", kind: .chatbot, match: "botpress.cloud"),
+        .init(name: "Botpress", kind: .chatbot, match: "botpress.com"),
+        .init(name: "Voiceflow", kind: .chatbot, match: "voiceflow.com"),
+        .init(name: "CustomGPT", kind: .chatbot, match: "customgpt.ai"),
+        .init(name: "SiteGPT", kind: .chatbot, match: "sitegpt.ai"),
+        .init(name: "Ada", kind: .chatbot, match: "ada.support"),
+        .init(name: "Ada", kind: .chatbot, match: "ada.cx"),
+        .init(name: "Landbot", kind: .chatbot, match: "landbot.io"),
+        .init(name: "Kommunicate", kind: .chatbot, match: "kommunicate.io"),
+        .init(name: "Botsonic", kind: .chatbot, match: "writesonic.com"),
+        .init(name: "Chatling", kind: .chatbot, match: "chatling.ai"),
+        .init(name: "DocsBot", kind: .chatbot, match: "docsbot.ai"),
+        .init(name: "Chatsimple", kind: .chatbot, match: "chatsimple.ai"),
+        .init(name: "Dante AI", kind: .chatbot, match: "dante-ai.com"),
+        .init(name: "Inbenta", kind: .chatbot, match: "inbenta.io"),
+        .init(name: "Tars", kind: .chatbot, match: "hellotars.com"),
+        .init(name: "Yellow.ai", kind: .chatbot, match: "yellowmessenger.com"),
+        .init(name: "Haptik", kind: .chatbot, match: "haptikapi.com"),
+        .init(name: "ManyChat", kind: .chatbot, match: "manychat.com"),
+        .init(name: "Paradox", kind: .chatbot, match: "paradox.ai"),
+        .init(name: "Microsoft Copilot Studio", kind: .chatbot, match: "powerva.microsoft.com"),
+        .init(name: "Microsoft Copilot Studio", kind: .chatbot, match: "copilotstudio.microsoft.com"),
+        .init(name: "Dialogflow", kind: .chatbot, match: "gstatic.com/dialogflow"),
+        .init(name: "IBM watsonx Assistant", kind: .chatbot, match: "assistant.watson.appdomain.cloud"),
+        // Chat platforms that offer AI replies; a widget alone does not show they are switched on.
+        .init(name: "Intercom", kind: .chatPlatform, match: "intercom.io"),
+        .init(name: "Intercom", kind: .chatPlatform, match: "intercomcdn.com"),
+        .init(name: "Drift", kind: .chatPlatform, match: "driftt.com"),
+        .init(name: "Zendesk", kind: .chatPlatform, match: "zdassets.com"),
+        .init(name: "Freshchat", kind: .chatPlatform, match: "freshchat.com"),
+        .init(name: "Tidio", kind: .chatPlatform, match: "tidio.co"),
+        .init(name: "tawk.to", kind: .chatPlatform, match: "tawk.to"),
+        .init(name: "Crisp", kind: .chatPlatform, match: "crisp.chat"),
+        .init(name: "LiveChat", kind: .chatPlatform, match: "livechatinc.com"),
+        .init(name: "Gorgias", kind: .chatPlatform, match: "gorgias.chat"),
+        .init(name: "HubSpot chat", kind: .chatPlatform, match: "usemessages.com"),
+        // Business tools built on AI: tenant screening and leasing, recruiting, bookkeeping, translation, meetings.
+        .init(name: "Naborly", kind: .aiTool, match: "naborly.com"),
+        .init(name: "EliseAI", kind: .aiTool, match: "eliseai.com"),
+        .init(name: "AppFolio", kind: .aiTool, match: "appfolio.com"),
+        .init(name: "Manatal", kind: .aiTool, match: "manatal.com"),
+        .init(name: "HireVue", kind: .aiTool, match: "hirevue.com"),
+        .init(name: "Dext", kind: .aiTool, match: "dext.com"),
+        .init(name: "Botkeeper", kind: .aiTool, match: "botkeeper.com"),
+        .init(name: "Docyt", kind: .aiTool, match: "docyt.com"),
+        .init(name: "Booke AI", kind: .aiTool, match: "booke.ai"),
+        .init(name: "DeepL", kind: .aiTool, match: "deepl.com"),
+        .init(name: "Otter.ai", kind: .aiTool, match: "otter.ai"),
+        .init(name: "Fireflies.ai", kind: .aiTool, match: "fireflies.ai"),
+        .init(name: "Synthesia", kind: .aiTool, match: "synthesia.io"),
+    ]
+
+    /// Tool names distinctive enough to count in page text (case-sensitive, whole words).
+    static let toolNames = ["Dext", "DeepL", "Naborly", "EliseAI", "AppFolio", "Manatal", "HireVue", "Botkeeper", "Docyt", "Booke AI", "Synthesia"]
+
+    static let automatedDecision = #"(?i)\b(?:d[ée]cisions?\s+(?:(?:enti[èe]rement|exclusivement)\s+)?automatis[ée]es?|traitement\s+automatis[ée]|automated\s+(?:decision(?:[- ]making)?s?|processing))\b"#
+    static let chatbotTerms = #"(?i)\b(?:chatbots?|agents?\s+conversationnels?|agents?\s+IA|AI\s+agents?)\b"#
+    static let translationTerms = #"(?i)\b(?:traduction\s+automatique|machine\s+translation|post-?[ée]dition|post-?editing)\b"#
+    static let aiTerms = #"\b(?i:intelligence\s+artificielle|artificial\s+intelligence|IA\s+g[ée]n[ée]rative|generative\s+AI|apprentissage\s+(?:automatique|profond)|machine\s+learning|deep\s+learning|ChatGPT|OpenAI|Microsoft\s+Copilot|Midjourney|Google\s+Gemini)\b|\b(?:IA|AI)\b"#
+    static let negation = #"(?i)\b(?:not|never|no|without|don't|doesn't|aucune?s?|jamais|sans|pas)\b|\bn['’]"#
+    static let conditional = #"(?i)\b(?:si|lorsque|when|if|whether|advenant)\b|\blorsqu['’]|\bdans\s+le\s+cas\b"#
+
+    static func find(in pages: [SiteExtractor.Page], statements: [FactEvidence] = []) -> [AISignal] {
+        var out: [AISignal] = [], seen = Set<String>()
+        func add(_ kind: AISignal.Kind, _ detail: String, _ url: String, _ excerpt: String) {
+            guard out.count < 20, out.filter({ $0.kind == kind }).count < 3,
+                  seen.insert("\(kind.rawValue)|\(detail.lowercased())|\(excerpt)").inserted else { return }
+            out.append(AISignal(kind: kind, detail: detail, evidence: FactEvidence(url: url, excerpt: excerpt)))
+        }
+        for page in pages {
+            for source in page.embeds {
+                if let vendor = vendor(for: source, kinds: [.chatbot, .chatPlatform, .aiTool]) { add(vendor.kind, vendor.name, page.url, source) }
+            }
+            // A link counts only for a business tool (an application or upload portal), not for a chat or AI vendor's homepage.
+            for link in page.links {
+                if let vendor = vendor(for: link, kinds: [.aiTool]) { add(vendor.kind, vendor.name, page.url, link) }
+            }
+            let path = (URL(string: page.url)?.path ?? "").folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+            let privacyPage = ["confidentialite", "privacy", "vie-privee", "renseignements-personnels", "loi-25"].contains(where: path.contains)
+            let careersPage = ["carriere", "emploi", "career", "jobs"].contains(where: path.contains)
+            for sentence in sentences(page) {
+                guard sentence.range(of: negation, options: .regularExpression) == nil,
+                      !statements.contains(where: { $0.excerpt == sentence || $0.excerpt.contains(sentence) || sentence.contains($0.excerpt) }) else { continue }
+                let excerpt = sentence.count <= 300 ? sentence : String(sentence.prefix(300))
+                for name in toolNames where sentence.range(of: "\\b" + NSRegularExpression.escapedPattern(for: name) + "\\b", options: .regularExpression) != nil {
+                    add(.aiTool, name, page.url, excerpt)
+                }
+                let automated = matched(sentence, automatedDecision)
+                guard let term = automated ?? matched(sentence, chatbotTerms) ?? matched(sentence, translationTerms) ?? matched(sentence, aiTerms) else { continue }
+                if automated != nil || privacyPage {
+                    // A promise about what would happen ("if we use…") is not a disclosure.
+                    if sentence.range(of: conditional, options: .regularExpression) == nil { add(.privacyDisclosure, term, page.url, excerpt) }
+                } else if careersPage {
+                    add(.jobRequirement, term, page.url, excerpt)
+                } else if let bot = matched(sentence, chatbotTerms) {
+                    add(.chatbot, bot, page.url, excerpt)
+                } else if let service = matched(sentence, translationTerms) {
+                    add(.aiService, service, page.url, excerpt)
+                } else {
+                    add(.aiContent, term, page.url, excerpt)
+                }
+            }
+        }
+        return out
+    }
+
+    static func vendor(for raw: String, kinds: Set<AISignal.Kind>) -> Vendor? {
+        guard let url = URL(string: raw), let host = url.host?.lowercased() else { return nil }
+        let hostPath = host + url.path.lowercased()
+        return vendors.first { kinds.contains($0.kind) && ($0.match.contains("/") ? hostPath.contains($0.match) : HostMatch.belongs(host, to: $0.match)) }
+    }
+
+    /// Own-business prose (no navigation, header, footer or quoted testimony), one sentence at a time, each verbatim in the page.
+    static func sentences(_ page: SiteExtractor.Page) -> [String] {
+        page.claimText.components(separatedBy: .newlines)
+            .flatMap { $0.components(separatedBy: CharacterSet(charactersIn: ".!?;")) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.count <= 600 && page.text.contains($0) }
+    }
+
+    private static func matched(_ text: String, _ pattern: String) -> String? {
+        text.range(of: pattern, options: .regularExpression).map { String(text[$0]) }
+    }
+}
+
 /// Evidence accompanies the field it supports. A published business route is not a verified personal inbox
 /// or proof of deliverability. These checks never send a message or probe an SMTP server.
 struct PublishedContactEvidence: Codable, Equatable, Sendable {
@@ -57,9 +236,14 @@ struct QuickScanResearchResult: Codable, Equatable, Sendable {
     /// The requested page, distinct from a discovered evidence page or a business's host identity.
     var requestedURL: String?
     var aiUse: [FactEvidence] = []
+    /// Other AI signals from the same pages. Optional so results from earlier releases still decode.
+    var aiSignals: [AISignal]?
     var contacts: [PublishedContactEvidence] = []
     var issues: [String] = []
     var complete = true
+
+    /// Finished by this release's researcher. Anything else is researched again from the website queue.
+    var isCurrent: Bool { complete && researchVersion == QuickScanResearcher.version }
 
     var hasAIUseEvidence: Bool {
         !aiUse.isEmpty && aiUse.allSatisfy { ProspectResearcher.isEvidenced($0, in: record.snapshots) }
@@ -67,6 +251,17 @@ struct QuickScanResearchResult: Codable, Equatable, Sendable {
 
     var email: String? {
         supportedContacts.first { $0.kind == .email }?.value
+    }
+
+    /// Every AI signal backed by a stored page: explicit statements first, then the other kinds, strongest first.
+    var verifiedAISignals: [AISignal] {
+        let statements = hasAIUseEvidence ? aiUse.map { AISignal(kind: .statement, detail: "own-business statement", evidence: $0) } : []
+        let order = AISignal.Kind.allCases
+        let others = (aiSignals ?? []).enumerated()
+            .filter { $0.element.kind != .statement && $0.element.isEvidenced(in: record.snapshots) }
+            .sorted { (order.firstIndex(of: $0.element.kind) ?? 99, $0.offset) < (order.firstIndex(of: $1.element.kind) ?? 99, $1.offset) }
+            .map(\.element)
+        return statements + others
     }
 
     var supportedContacts: [PublishedContactEvidence] {
@@ -104,6 +299,7 @@ struct QuickScanResearchResult: Codable, Equatable, Sendable {
         var out = ["Website research checked: \(ISODates.string(checkedAt))",
                    hasAIUseEvidence ? "AI use: own-business statement found." : "AI use: not established from the pages checked."]
         for item in aiUse { out.append("AI evidence: « \(item.excerpt) » — \(item.url)") }
+        for signal in verifiedAISignals where signal.kind != .statement { out.append("AI signal: " + signal.summary) }
         for item in supportedContacts {
             out.append("Published \(item.kind.rawValue): \(item.value) — \(item.evidence.url)")
             out.append("Contact evidence: \(item.evidence.excerpt)")
@@ -165,7 +361,7 @@ struct QuickScanResearchResult: Codable, Equatable, Sendable {
 /// Runs after map discovery, through the same public-site transport and policy as the existing lead pipeline.
 /// The page budget, robots rules, host exclusions, pacing and cancellation remain enforced.
 struct QuickScanResearcher: Sendable {
-    static let version = 5
+    static let version = 6
     let config: ICPConfig
     let transport: GuardedLeadTransport
     let clock: any LeadClock
@@ -212,6 +408,7 @@ struct QuickScanResearcher: Sendable {
             }
         }
         result.aiUse = AIUseEvidence.find(in: pages, organisation: candidate.name)
+        result.aiSignals = AISignals.find(in: pages, statements: result.aiUse)
         if let evidence = result.aiUse.first, let page = pages.first(where: { $0.url == evidence.url }) {
             // Quick Scan qualification uses an actual AI-use statement, never the old broad keyword signals.
             record.trigger = ProspectTrigger(kind: "ai_governance_signal", url: evidence.url, fetchedAt: page.fetchedAt,
@@ -341,6 +538,9 @@ struct QuickScanResearcher: Sendable {
         if ["intelligence-artificielle", "artificial-intelligence", "generative", "/ai", "/ia", "chatgpt"].contains(where: path.contains) { return 1 }
         if ["equipe", "team", "leadership", "direction", "people", "about", "a-propos", "agency", "agence", "qui-sommes"].contains(where: path.contains) { return 2 }
         if ["approche", "approach", "method", "expertise", "services"].contains(where: path.contains) { return 3 }
+        // AI disclosures and AI skills in job postings live here.
+        if ["confidentialite", "privacy", "vie-privee", "renseignements-personnels", "loi-25", "carriere", "emploi", "career", "jobs"].contains(where: path.contains) { return 3 }
+        if ["blogue", "blog", "nouvelles", "actualites", "news", "articles"].contains(where: path.contains) { return 4 }
         return nil
     }
 }

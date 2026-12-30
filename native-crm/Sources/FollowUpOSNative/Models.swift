@@ -108,6 +108,13 @@ struct Lead: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+enum GapProvider: String, Codable, CaseIterable, Sendable {
+    case supabase, oracle
+
+    var label: String { self == .oracle ? "Oracle Autonomous Database" : "Supabase" }
+    var snapshotSchema: String { self == .oracle ? "controlward.gaps.v1" : "gap_clusters" }
+}
+
 struct PersistentWorkspace: Codable, Equatable, Sendable {
     var resendDispatches: [ResendDispatch] = []
     var websiteResearch = WebsiteResearchCache()
@@ -131,6 +138,7 @@ struct PersistentWorkspace: Codable, Equatable, Sendable {
     var syncJobs: [SyncJob] = []
     var exposureFindings: [ExposureFinding] = []
     var connectorEndpoints: [String: String] = [:]
+    var gapProvider = GapProvider.supabase
     /// Last verification or sync result per connector. Never contains keys.
     var connectorHealth: [String: ConnectorHealth] = [:]
     /// Local record key (e.g. "company:<uuid>") to Twenty record id, for idempotent upserts.
@@ -184,6 +192,7 @@ struct PersistentWorkspace: Codable, Equatable, Sendable {
         syncJobs = try container.decodeIfPresent([SyncJob].self, forKey: .syncJobs) ?? []
         exposureFindings = try container.decodeIfPresent([ExposureFinding].self, forKey: .exposureFindings) ?? []
         connectorEndpoints = try container.decodeIfPresent([String: String].self, forKey: .connectorEndpoints) ?? [:]
+        gapProvider = try container.decodeIfPresent(GapProvider.self, forKey: .gapProvider) ?? .supabase
         connectorHealth = try container.decodeIfPresent([String: ConnectorHealth].self, forKey: .connectorHealth) ?? [:]
         twentyLinks = try container.decodeIfPresent([String: TwentyLink].self, forKey: .twentyLinks) ?? [:]
         savedViews = try container.decodeIfPresent([SavedView].self, forKey: .savedViews) ?? SavedView.defaults
@@ -196,6 +205,7 @@ struct PersistentWorkspace: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case gapProvider
         case resendDispatches
         case websiteResearch, researchMigrationComplete, researchGeneration, consumedResearchRecovery, restoredSuppressionEntries
         case controlWard

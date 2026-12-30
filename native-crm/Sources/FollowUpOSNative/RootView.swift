@@ -117,6 +117,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable {
     case operations = "Operations"
     case intelligence = "Account intelligence"
     case integrations = "Integrations"
+    case assistant = "Local AI"
     case contacts = "Contacts"
     case companies = "Companies"
     case opportunities = "Opportunities"
@@ -138,6 +139,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable {
         case .operations: "arrow.triangle.branch"
         case .intelligence: "scope"
         case .integrations: "square.3.layers.3d"
+        case .assistant: "cpu"
         case .contacts: "person.2"
         case .companies: "building.2"
         case .opportunities: "chart.bar.xaxis"
@@ -154,6 +156,7 @@ struct MainWorkspaceView: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var modules = WorkspaceModules()
     @StateObject private var navigation = WorkspaceNavigation()
+    @StateObject private var localAssistant = LocalAssistantStore()
     @State private var search = ""
 
     var body: some View {
@@ -174,6 +177,7 @@ struct MainWorkspaceView: View {
                     case .operations: IntegratedOpsView()
                     case .intelligence: AccountIntelligenceView()
                     case .integrations: IntegrationCenterView()
+                    case .assistant: LocalAssistantView()
                     case .contacts: directory(.contacts)
                     case .companies: directory(.companies)
                     case .opportunities: directory(.opportunities)
@@ -192,6 +196,7 @@ struct MainWorkspaceView: View {
         .background(CWPalette.canvas)
         .environmentObject(modules)
         .environmentObject(navigation)
+        .environmentObject(localAssistant)
         .task {
             await store.pullLeadsOnLaunch()
             await store.scheduleTaskReminders()

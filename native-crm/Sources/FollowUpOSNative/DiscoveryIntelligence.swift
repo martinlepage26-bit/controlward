@@ -19,10 +19,39 @@ struct DiscoveryBusiness: Identifiable, Sendable {
     }
 }
 
+/// Why the automatic fit is unknown. Each case names the action that settles it.
+enum FitGap: CaseIterable, Sendable {
+    case notResearched, stopped, earlierVersion, unverified
+
+    var summary: String {
+        switch self {
+        case .notResearched: "not researched yet"
+        case .stopped: "research stopped early"
+        case .earlierVersion: "researched before AI signals"
+        case .unverified: "website not confirmed"
+        }
+    }
+
+    func reason(_ research: QuickScanResearchResult?) -> String {
+        switch self {
+        case .notResearched:
+            "Automatic: not researched yet. Put the website in the queue and click Research queued websites."
+        case .stopped:
+            "Automatic: research stopped before it finished (time limit or Stop). Click Research queued websites again."
+        case .earlierVersion:
+            "Automatic: researched by an earlier version (\(research?.researchVersion ?? 0)) that did not look for AI signals. Put the website in the queue to research it again."
+        case .unverified:
+            "Automatic: the checked pages could not be confirmed as this business's own website, so ControlWard does not decide. Use Review fit to decide yourself."
+        }
+    }
+}
+
 struct DiscoveryAttention: Identifiable, Sendable {
     var business: DiscoveryBusiness
     var fit: DiscoveryFit
     var fitReason: String
+    /// True when ControlWard set the fit from its own research; a current owner review replaces it.
+    var fitIsAutomatic = false
     var enquiries: [Lead]
     var recentOpenEnquiries: [Lead]
     var latestRecentAt: Date?
@@ -90,6 +119,43 @@ enum DiscoveryIntelligence {
         return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 
+    /// Martin Lepage, 26 Dec 2026: ControlWard decides offer fit itself, from AI signals on the business's own website
+    /// (`AISignals`): it says it uses AI, runs a chatbot or a chat platform with AI replies, names an AI-based tool,
+    /// covers AI in its privacy notice or job postings, offers an AI-based service or writes about AI. Any one fits;
+    /// complete research with none is outside the offer. Incomplete, earlier-version or unverified research stays
+    /// unknown. Interest and contactability keep their own evidence.
+    static func automaticFit(_ business: DiscoveryBusiness) -> (fit: DiscoveryFit, reason: String) {
+        if let gap = fitGap(business) { return (.unassessed, gap.reason(business.research)) }
+        guard let research = business.research else { return (.unassessed, FitGap.notResearched.reason(nil)) }
+        let signals = research.verifiedAISignals
+        guard !signals.isEmpty else {
+            return (.outside, "Automatic: no AI signal on the \(research.record.snapshots.count) page(s) checked on the business's own website. Social-media pages are not read.")
+        }
+        let more = signals.count > 3 ? " And \(signals.count - 3) more." : ""
+        return (.fits, "Automatic: \(signals.count) AI signal(s) on the business's own website. " + signals.prefix(3).map { $0.summary + "." }.joined(separator: " ") + more)
+    }
+
+    /// Why ControlWard cannot decide fit yet, in the order the website queue resolves it. Nil once research can decide.
+    static func fitGap(_ business: DiscoveryBusiness) -> FitGap? {
+        guard let research = business.research else { return .notResearched }
+        if !research.complete { return .stopped }
+        if research.researchVersion != QuickScanResearcher.version { return .earlierVersion }
+        return business.verifiedWebsite ? nil : .unverified
+    }
+
+    /// One line above the list: how many fit, how many are outside and why the rest are unknown.
+    static func fitSummary(_ items: [DiscoveryAttention]) -> String {
+        let fits = items.filter { $0.fit == .fits }.count, outside = items.filter { $0.fit == .outside }.count
+        let unknown = items.filter { $0.fit == .unassessed }
+        var line = "\(items.count) businesses: \(fits) fit the offer, \(outside) outside, \(unknown.count) fit unknown"
+        let gaps = FitGap.allCases.compactMap { gap -> String? in
+            let n = unknown.filter { fitGap($0.business) == gap }.count
+            return n == 0 ? nil : "\(n) \(gap.summary)"
+        }
+        if !gaps.isEmpty { line += " (" + gaps.joined(separator: ", ") + ")" }
+        return line + "."
+    }
+
     static func attention(cache: WebsiteResearchCache, leads: [Lead], now: Date = .now) -> [DiscoveryAttention] {
         let incoming = enquiries(leads)
         let dates = Dictionary(uniqueKeysWithValues: incoming.map { ($0.sourceID!, date($0.sourceUpdatedAt)) })
@@ -97,10 +163,13 @@ enum DiscoveryIntelligence {
             cache.enquiryBusinessLinks![$0.sourceID!]!.businessKey!
         }
         return businesses(cache).map { business in
-            let review = cache.fitReviews?[business.id]
-            let currentReview = review == nil || review?.strategyRevision == cache.kairosContext?.strategyRevision
-            let fit = currentReview ? (review?.decision ?? .unassessed) : .unassessed
-            let reason = currentReview ? (review?.reason ?? "Review this business against your audience and offer.") : "KAIROS targeting changed; review the previous fit decision again."
+            // A review saved as "Fit unknown" hands the decision back to ControlWard.
+            let review = cache.fitReviews?[business.id].flatMap { $0.decision == .unassessed ? nil : $0 }
+            let currentReview = review.flatMap { $0.strategyRevision == cache.kairosContext?.strategyRevision ? $0 : nil }
+            let automatic = automaticFit(business)
+            let fit = currentReview?.decision ?? automatic.fit
+            var reason = currentReview?.reason ?? automatic.reason
+            if review != nil && currentReview == nil { reason += " Your earlier fit review predates the current KAIROS targeting." }
             let linked = linkedByBusiness[business.id] ?? []
             let recent = linked.filter {
                 guard business.verifiedWebsite, $0.status.isOpen, !($0.sourceMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -117,7 +186,8 @@ enum DiscoveryIntelligence {
                 }
                 return "\(enquiry.sourceID!): KAIROS intent \(state.intent), status \(state.status), incoming text \(state.hasIncomingText ? "available" : "unavailable"), source date \(state.lastMessageAt). Retrieved \(cache.kairosContext?.inboxFetchedAt ?? cache.kairosContext?.fetchedAt ?? "unknown"). Closed, older or mismatched records stay historical."
             }
-            return DiscoveryAttention(business: business, fit: fit, fitReason: reason, enquiries: linked, recentOpenEnquiries: recent,
+            return DiscoveryAttention(business: business, fit: fit, fitReason: reason, fitIsAutomatic: currentReview == nil,
+                                      enquiries: linked, recentOpenEnquiries: recent,
                                       latestRecentAt: recent.compactMap { dates[$0.sourceID!]?.flatMap({ $0 }) }.max(), interestReasons: reasons)
         }.sorted {
             if ($0.fit == .outside) != ($1.fit == .outside) { return $0.fit != .outside }

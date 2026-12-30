@@ -128,9 +128,15 @@ enum LeadPipelineTests {
                 try expect(fake.requests.count == 1 && result.candidates.isEmpty, "cancelled run made more provider requests")
                 try expect(result.outcomes.first?.result == "refused:cancelled" && !Task.isCancelled, "cancellation was misreported or affected the parent")
             }),
-            ("ICP config: seven confirmed segments, equal priority, valid", {
+            ("ICP config: ten confirmed segments, equal priority, valid", {
                 try expect(config.validate(against: confirmed) == nil, "config should validate: \(String(describing: config.validate(against: confirmed)))")
-                try expect(config.segments.count == 7 && Set(config.segments.map(\.priority)).count == 1, "7 equal-priority segments")
+                try expect(config.segments.count == 10 && Set(config.segments.map(\.priority)).count == 1, "10 equal-priority segments")
+                // Martin, Dec 26, 2026: the playbook's priority sectors join the ICP as small-business (same_day) segments.
+                for (id, selectors) in [("recruitment", ["office=employment_agency"]), ("property_management", ["office=property_management"]),
+                                        ("accounting", ["office=accountant", "office=tax_advisor"])] {
+                    let segment = try unwrap(config.segment(id), id)
+                    try expect(segment.triggerRule == "same_day" && segment.osmSelectors == selectors, "\(id): \(segment.triggerRule) \(segment.osmSelectors)")
+                }
                 try expect(config.conflictAreas.first?.description == region02ConflictDescription, "default conflict area: \(String(describing: config.conflictAreas.first?.description))")
                 try expect(config.sender.from == "ml@pharos-ai.ca" && config.sender.mailingAddress == "2456 rue de Rouen, Montréal QC H2K 1M2", "sender identity")
                 try expect(config.loi25Gate.open == false, "Loi 25 gate starts closed")
@@ -982,13 +988,14 @@ enum LeadPipelineTests {
                     try expect(found.count == 1 && found[0].contains("“\(phrase)”"), "\(text) -> \(found)")
                 }
             }),
-            ("Live sample (Water 12:19, Earth/Air 12:21): a sample of 60 is split across all seven target sectors, banks and general AI-governance included", {
+            ("Live sample (Water 12:19, Earth/Air 12:21): a sample of 60 is split across all target sectors, banks and general AI-governance included", {
                 let ids = config.segments.map(\.id)
-                try expect(Set(ids) == ["clinic", "construction_trades", "university", "bank", "insurer", "public_body", "ai_governance_need"], "sectors: \(ids)")
+                try expect(Set(ids) == ["clinic", "construction_trades", "university", "bank", "insurer", "public_body", "ai_governance_need",
+                                        "recruitment", "property_management", "accounting"], "sectors: \(ids)")
                 let split = LeadProofSample.split(60, across: ids)
                 try expect(split.map(\.id) == ids && split.reduce(0) { $0 + $1.limit } == 60, "total 60 in config order: \(split)")
                 let limits = split.map(\.limit)
-                try expect((limits.min() ?? 0) >= 8 && (limits.max() ?? 0) - (limits.min() ?? 0) <= 1, "even shares: \(limits)")
+                try expect((limits.min() ?? 0) >= 60 / ids.count && (limits.max() ?? 0) - (limits.min() ?? 0) <= 1, "even shares: \(limits)")
             }),
             ("LIVE-R5 (Ready needs consent): a record that passes every other rule but has no recorded consent basis is Fix, not Ready", {
                 var lead = LeadKit.readyClinic()
