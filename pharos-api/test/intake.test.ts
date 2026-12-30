@@ -204,6 +204,24 @@ describe("intake", () => {
     expect(((await (await read("")).json()) as { leads: unknown[] }).leads).toHaveLength(1);
   });
 
+  it("returns what the visitor wrote on the key-gated read", async () => {
+    const created = await post({ ...lead, note: "Pressure Source: Audit preparation\nContext: audit in March" }, { origin: "https://pharos-ai.ca" });
+    const one = await worker.fetch(new Request(`${BASE}/v1/intake?id=${created.body.id}`, { headers: { authorization: `Bearer ${CONTEXTWARD_KEY}` } }), env);
+    const row = ((await one.json()) as { leads: { note: string; source: string; route: string }[] }).leads[0];
+    // clean() turns control characters, newlines included, into spaces.
+    expect(row.note).toBe("Pressure Source: Audit preparation Context: audit in March");
+    expect(row.route).toBe("quickscan");
+    expect(String(pcCalls[0].body.summary)).not.toContain("audit in March");
+  });
+
+  it("accepts pharos-suite Pages previews and still refuses look-alike hosts", async () => {
+    const preview = await post(lead, { origin: "https://claude-project-thread-7469qj.pharos-suite.pages.dev" });
+    expect(preview.status).toBe(201);
+    expect(preview.headers.get("access-control-allow-origin")).toBe("https://claude-project-thread-7469qj.pharos-suite.pages.dev");
+    expect((await post(lead, { origin: "https://pharos-suite.pages.dev.evil.example" })).status).toBe(403);
+    expect((await post(lead, { origin: "https://evilpharos-suite.pages.dev" })).status).toBe(403);
+  });
+
   it("helpers", () => {
     expect(maskEmail("martin@example.ca")).toBe("m***@example.ca");
     expect(isTestLead("TEST Pipeline", "a@b.ca", undefined)).toBe(true);
